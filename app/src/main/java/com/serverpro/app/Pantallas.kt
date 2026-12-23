@@ -84,18 +84,53 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 
 private const val REPOSITORIO = "github.com/DavidRamirez206/ServerPro"
 
 @Composable
 fun Aplicacion(modelo: Modelo) {
+    // Aquí y no en cada pantalla: la respuesta del permiso llega aunque la pantalla haya cambiado.
+    val conectar = recordarConectar()
     Surface(Modifier.fillMaxSize()) {
         Box(Modifier.sinToquesHeredados(modelo.pantalla).safeDrawingPadding()) {
-            when (val p = modelo.pantalla) {
-                Pantalla.Inicio -> Inicio(modelo.paises, modelo.dias, modelo.hayAutomatico, modelo.buscando, modelo::crearConexion)
-                // key: al recargar se empieza de cero
-                is Pantalla.Verificacion -> key(p.credenciales) { Verificacion(modelo, p) }
-                is Pantalla.Resultado -> Resultado(p.conexion, modelo.sitio.dominio, modelo::volverAlInicio)
+            AnimatedContent(
+                modelo.pantalla,
+                transitionSpec = {
+                    // Al volver al inicio, el movimiento va al revés que al entrar.
+                    val sentido = if (targetState == Pantalla.Inicio) -1 else 1
+                    (fadeIn(tween(260, 60)) + slideInHorizontally(tween(320)) { sentido * it / 8 }) togetherWith
+                        (fadeOut(tween(160)) + slideOutHorizontally(tween(320)) { -sentido * it / 8 }) using null
+                },
+                // Recargar la página cambia los datos, pero sigue siendo la misma pantalla.
+                contentKey = { it::class },
+                label = "pantalla",
+            ) { p ->
+                when (p) {
+                    Pantalla.Inicio -> Principal(
+                        modelo.actual, conectar, modelo::usarServidor, modelo::borrarServidor, modelo::verCrearCuenta, modelo::verServidores,
+                            modelo.tema, modelo::cambiarTema,
+                    )
+                    Pantalla.SinConexion -> SinConexion(modelo::probarInternet, modelo::verCrearCuenta, modelo::volverAlInicio)
+                    Pantalla.CrearCuenta -> CrearCuenta(modelo.paises, modelo.dias, modelo.hayAutomatico, modelo.buscando, modelo::crearConexion, modelo::volverAlInicio)
+                    // key: al recargar se empieza de cero
+                    is Pantalla.Verificacion -> key(p.credenciales) { Verificacion(modelo, p) }
+                    is Pantalla.Resultado -> Resultado(p.conexion, modelo.sitio, modelo::verCrearCuenta) {
+                        modelo.usarCuenta(p.conexion)
+                        modelo.actual?.let(conectar)
+                    }
+                    Pantalla.Servidores -> MisServidores(modelo.servidores, modelo::usarServidor, modelo::borrarServidor, modelo::volverAlInicio)
+                }
             }
         }
     }
@@ -117,11 +152,12 @@ private fun Modifier.sinToquesHeredados(pantalla: Pantalla): Modifier {
 }
 
 @Composable
-private fun Inicio(paises: List<Pais>, dias: Map<String, Int>, hayAutomatico: Boolean, buscando: Boolean, alCrear: (Pais?) -> Unit) {
+private fun CrearCuenta(paises: List<Pais>, dias: Map<String, Int>, hayAutomatico: Boolean, buscando: Boolean, alCrear: (Pais?) -> Unit, alVolver: () -> Unit) {
+    BackHandler(onBack = alVolver)
     val opciones: List<Pais?> = if (hayAutomatico) listOf(null) + paises else paises
     var elegido by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 24.dp)) {
-        Text("Crea tu conexión", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Crear cuenta", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(
             "Elige un país", Modifier.padding(top = 4.dp, bottom = 20.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
@@ -136,16 +172,16 @@ private fun Inicio(paises: List<Pais>, dias: Map<String, Int>, hayAutomatico: Bo
                 TarjetaPais(pais?.nombre, maximo, i == elegido) { elegido = i }
             }
         }
-        BotonGrande(if (buscando) "Buscando servidor…" else "Crear conexión", activo = !buscando) { alCrear(opciones[elegido]) }
-        Creditos(Modifier.align(Alignment.CenterHorizontally))
+        BotonGrande(if (buscando) "Buscando servidor…" else "Crear cuenta", activo = !buscando) { alCrear(opciones[elegido]) }
+        TextButton(onClick = alVolver, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) { Text("Volver") }
     }
 }
 
 @Composable
-private fun Creditos(modifier: Modifier) {
+internal fun Creditos(modifier: Modifier) {
     val navegador = LocalUriHandler.current
     val freno = remember { Freno(1500, SystemClock::elapsedRealtime) }
-    Column(modifier.padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             "Desarrollado por Ismael Barrionuevo",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
@@ -236,7 +272,7 @@ private fun Verificacion(modelo: Modelo, datos: Pantalla.Verificacion) {
                         PaginaWeb(
                             contexto, sitio, Bloqueador(sitio.dominio, bloqueados, sitio.permitidos), datos.credenciales,
                             alCargar = { progreso = it },
-                            alFallar = { fallo = true; creando = false },
+                            alFallar = { creando = false; if (!modelo.faltaInternet()) fallo = true },
                             alEnviar = { creando = true; noCreada = false },
                             alNoCrear = { creando = false; noCreada = true },
                             alPedirVerificacion = { creando = false },
@@ -258,6 +294,44 @@ private fun Verificacion(modelo: Modelo, datos: Pantalla.Verificacion) {
 }
 
 /** Tapa la página mientras el sitio crea la cuenta. Surface no deja pasar los toques a lo que hay detrás. */
+/** Sigue sola cuando vuelve internet; el botón comprueba en el momento. */
+@Composable
+internal fun SinConexion(probar: suspend () -> Boolean, alSeguir: () -> Unit, alVolver: () -> Unit) {
+    var intento by remember { mutableIntStateOf(0) }
+    var probando by remember { mutableStateOf(false) }
+    BackHandler(onBack = alVolver)
+    LaunchedEffect(intento) {
+        if (intento > 0) {
+            probando = true
+            // Un mínimo de tiempo, para que se note que sí lo está intentando.
+            val minimo = launch { delay(1200) }
+            val hay = probar()
+            minimo.join()
+            probando = false
+            if (hay) return@LaunchedEffect alSeguir()
+        }
+        do delay(4000) while (!probar())
+        alSeguir()
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            EstrellitaDurmiendo()
+            AnimatedContent(
+                when { probando -> "Buscando internet…"; intento > 0 -> "Todavía no hay internet"; else -> "Sin conexión" },
+                Modifier.padding(top = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, contentAlignment = Alignment.Center, label = "titulo",
+            ) { Text(it, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+            Text(
+                "Estrellita duerme hasta que vuelva internet. Revisa tu wifi o tus datos.", Modifier.padding(top = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(4.dp)) { if (probando) LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        BotonGrande(if (probando) "Buscando…" else "Reintentar", activo = !probando) { intento++ }
+        TextButton(onClick = alVolver, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) { Text("Volver") }
+    }
+}
+
 @Composable
 internal fun Creando() {
     Surface(Modifier.fillMaxSize()) {
@@ -276,7 +350,7 @@ internal fun Creando() {
 }
 
 @Composable
-internal fun Resultado(conexion: Conexion, sitio: String, alVolver: () -> Unit) {
+internal fun Resultado(conexion: Conexion, sitio: Sitio, alVolver: () -> Unit, alConectar: () -> Unit) {
     val contexto = LocalContext.current
     val colores = MaterialTheme.colorScheme
     var copiado by rememberSaveable { mutableStateOf<String?>(null) }
@@ -316,6 +390,10 @@ internal fun Resultado(conexion: Conexion, sitio: String, alVolver: () -> Unit) 
             Text("Vence el $fecha", Modifier.padding(top = 8.dp), color = colores.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
 
+        if (sitio.puertoSsh > 0) {
+            Column(Modifier.padding(top = 24.dp)) { BotonGrande("Conectar", alTocar = alConectar) }
+        }
+
         Tarjeta(Modifier.padding(top = 24.dp)) {
             SelectionContainer {
                 Text(conexion.completa, Modifier.padding(bottom = 16.dp), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
@@ -340,9 +418,9 @@ internal fun Resultado(conexion: Conexion, sitio: String, alVolver: () -> Unit) 
             }
         }
 
-        TextButton(onClick = salir, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 56.dp)) { Text("Crear otra conexión") }
+        TextButton(onClick = salir, Modifier.padding(top = 16.dp).fillMaxWidth().heightIn(min = 56.dp)) { Text("Crear otra cuenta") }
         Text(
-            "Este servidor lo administra $sitio. Quien lo administra puede ver a qué páginas entras, " +
+            "Este servidor lo administra ${sitio.dominio}. Quien lo administra puede ver a qué páginas entras, " +
                 "así que evita usarlo para bancos o datos privados.",
             Modifier.padding(top = 8.dp),
             color = colores.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
@@ -351,7 +429,7 @@ internal fun Resultado(conexion: Conexion, sitio: String, alVolver: () -> Unit) 
 }
 
 @Composable
-private fun Tarjeta(modifier: Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+internal fun Tarjeta(modifier: Modifier, contenido: @Composable ColumnScope.() -> Unit) {
     val forma = RoundedCornerShape(18.dp)
     Column(
         modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, forma)
@@ -378,19 +456,23 @@ private fun MarcaDeListo() {
 }
 
 @Composable
-private fun BotonGrande(texto: String, activo: Boolean = true, alTocar: () -> Unit) {
-    Button(onClick = alTocar, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = activo, shape = RoundedCornerShape(16.dp)) {
-        Text(texto, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    }
+internal fun BotonGrande(texto: String, activo: Boolean = true, alTocar: () -> Unit) {
+    val toque = remember { MutableInteractionSource() }
+    val hundido by toque.collectIsPressedAsState()
+    val escala by animateFloatAsState(if (hundido) 0.96f else 1f, spring(dampingRatio = 0.5f, stiffness = 700f), label = "escala")
+    Button(
+        onClick = alTocar, Modifier.fillMaxWidth().heightIn(min = 56.dp).graphicsLayer { scaleX = escala; scaleY = escala },
+        enabled = activo, shape = RoundedCornerShape(16.dp), interactionSource = toque,
+    ) { Text(texto, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
 }
 
-private fun enDias(n: Int) = if (n == 1) "1 día" else "$n días"
+internal fun enDias(n: Int) = if (n == 1) "1 día" else "$n días"
 
 /** Redondea al día más cercano: recién creada, a una cuenta de 7 días le quedan 6 días y 23 horas. */
 fun diasHasta(vence: Instant, ahora: Instant = Instant.now()): Int =
     (Duration.between(ahora, vence).toMinutes() / (24.0 * 60)).roundToInt().coerceAtLeast(0)
 
-private fun copiar(contexto: Context, texto: String) {
+internal fun copiar(contexto: Context, texto: String) {
     val clip = ClipData.newPlainText("Conexión", texto)
     // Android 13+: no muestra la contraseña en la vista previa del portapapeles.
     if (Build.VERSION.SDK_INT >= 33) {

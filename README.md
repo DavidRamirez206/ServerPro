@@ -4,7 +4,7 @@
 
 # ServerPro
 
-**Conexiones SSH/UDP gratuitas en Android, en tres pasos y en español.**
+**VPN para Android por UDP Custom, SSH y WireGuard, con cuentas gratuitas y en español.**
 
 [![Android](https://github.com/DavidRamirez206/ServerPro/actions/workflows/android.yml/badge.svg)](https://github.com/DavidRamirez206/ServerPro/actions/workflows/android.yml)
 [![Versión](https://img.shields.io/github/v/release/DavidRamirez206/ServerPro?label=versi%C3%B3n)](https://github.com/DavidRamirez206/ServerPro/releases/latest)
@@ -20,13 +20,17 @@
 ## Descripción
 
 Los servicios de conexiones gratuitas suelen exigir recorrer varias páginas en inglés y llenas de anuncios.
-ServerPro reduce ese proceso a elegir un país, resolver la verificación y copiar el resultado.
+ServerPro reduce ese proceso a elegir un país, resolver la verificación y tocar **Conectar**.
+También se conecta a servidores propios.
 
 ## Características
 
+- **Conexión integrada.** VPN por UDP Custom, SSH o WireGuard. El modo automático prueba UDP Custom y SSH, y usa el que funcione en cada red.
+- **Todo a la vista.** Gráfica en vivo de bajada y subida, y un registro que explica cada paso de la conexión.
+- **Reconexión sola.** Se recupera de las caídas y de los cambios entre wifi y datos móviles.
 - **Selección automática del servidor.** Consulta los días disponibles en cada apertura y elige el que más dura; si hay empate, el más rápido desde el teléfono.
 - **Formulario preparado.** Genera usuario y contraseña al azar, traduce la página y deja a la vista solo lo necesario.
-- **Resultado inmediato.** Entrega el string completo, su vencimiento y cada dato por separado, listos para copiar.
+- **Datos a mano.** Muestra el vencimiento y cada dato por separado, para copiarlos o usarlos en otra app.
 - **Navegación más segura.** Bloquea contenido adulto, dominios de anuncios y ventanas emergentes, y rechaza las cookies no esenciales.
 - **Tolerancia a errores.** Cambia las credenciales si el servicio las rechaza, descarta los toques dobles y avisa antes de perder una conexión sin copiar.
 - **Amplia compatibilidad.** Funciona desde Android 8, incluido Huawei con EMUI 9 o superior, sin servicios de Google.
@@ -41,16 +45,21 @@ Cada versión incluye un archivo `.sha256` para comprobar la descarga.
 ## Privacidad y alcance
 
 - La persona resuelve siempre el captcha en la página original. La app no lo automatiza.
-- No hay backend propio. Las credenciales no se guardan en archivos ni se envían a terceros distintos del servicio que crea la cuenta.
+- No hay backend propio. Las credenciales solo se envían al servicio que crea la cuenta y al servidor elegido.
+- Los servidores guardados se cifran con una clave del almacén seguro de Android y no entran en las copias de seguridad.
+- El registro de conexión no incluye contraseñas ni los sitios visitados.
+- El cifrado llega hasta el servidor. SSH avisa si el servidor deja de ser el mismo desde la primera conexión; UDP Custom no permite
+  comprobar su identidad, porque cada servidor genera su propio certificado.
 - Los servidores pertenecen a un tercero, actualmente vpnjantit.com, que puede ver a qué sitios se conecta cada usuario. No se recomienda usarlos para banca ni datos sensibles.
 - ServerPro es un proyecto independiente, sin afiliación con ese servicio.
 
 ## Desarrollo
 
-Requisitos: JDK 21 y el SDK de Android.
+Requisitos: Linux x86-64, JDK 21 y el SDK de Android con el NDK 28.2.13676358. Go 1.20 se descarga solo al compilar;
+en otros sistemas hay que instalarlo e indicar su ruta en la variable `GO`.
 
 ```bash
-git clone https://github.com/DavidRamirez206/ServerPro.git
+git clone --recurse-submodules https://github.com/DavidRamirez206/ServerPro.git
 cd ServerPro
 ./gradlew testDebugUnitTest lintDebug   # pruebas y análisis
 ./gradlew installDebug                  # instala en el teléfono conectado por USB
@@ -77,6 +86,7 @@ Todo lo que depende del servicio está en `.env`, que se lee y se valida al comp
 | `SITE1_ALLOWED_DOMAINS` | Dominios que el servicio necesita aunque estén en la lista de bloqueo | No |
 | `SITE1_REJECT_COOKIES_SELECTOR` | Botón para rechazar las cookies no esenciales | No |
 | `SITE1_LIST_PATHS`, `SITE1_DAYS_REGEX` | Páginas con los días de cada servidor y cómo leerlos | No |
+| `SITE1_SSH_PORT`, `SITE1_UDPGW_PORT` | Puertos de SSH y de badvpn-udpgw para conectarse desde la app | No |
 | `SITE1_TIMEZONE` | Zona horaria de la fecha de vencimiento | No |
 | `EXTRA_BLOCKED_DOMAINS` | Dominios adicionales para bloquear | No |
 
@@ -88,20 +98,39 @@ Las variables de entorno del sistema tienen prioridad sobre el archivo. `.env.ex
 app/src/main/
 ├── java/com/serverpro/app/
 │   ├── Modelo.kt         Estado y flujo de la app
-│   ├── Pantallas.kt      Interfaz en Jetpack Compose
+│   ├── Principal.kt      Inicio, menú, gráfica y registros
+│   ├── Conexiones.kt     Estado de la conexión y servidores guardados
+│   ├── Pantallas.kt      Creación de cuentas y resultado
 │   ├── PaginaWeb.kt      WebView: carga, preparación y lectura de la página
 │   ├── Bloqueador.kt     Decide qué dominios no se cargan
 │   ├── Dias.kt           Duración de cada servidor y elección del mejor
-│   ├── Velocidad.kt      Medición de la latencia
 │   ├── Formateador.kt    Extracción de datos y formato del string
-│   ├── Banderas.kt       Banderas dibujadas en Canvas
-│   └── Estrellita.kt     Animación de espera
-└── assets/
-    ├── pagina.js               Prepara el formulario y traduce
-    ├── bloqueador.js           Reglas propias dentro de la página
-    ├── traducciones.json       Textos en inglés y su traducción
-    └── dominios_bloqueados.txt Lista de dominios
+│   ├── Estrellita.kt     Animaciones
+│   └── vpn/
+│       ├── Vpn.kt          Punto único para conectar y desconectar
+│       ├── ServicioVpn.kt  Servicio de Android, reintentos y modo automático
+│       ├── Enlace.kt       Conexión por SSH o por UDP Custom
+│       ├── Tunel.kt        Sesión SSH y comprobación del servidor
+│       ├── ProxySocks.kt   Une el tráfico del teléfono con el túnel
+│       ├── Udp.kt          DNS y UDP dentro de SSH
+│       └── Servidor.kt     Datos de cada servidor y almacén cifrado
+├── jni/hev-socks5-tunnel   Convierte los paquetes de la VPN en conexiones
+└── assets/                 Scripts de la página, traducciones y lista de dominios
+udpcustom/                  Cliente de UDP Custom, en Go
 ```
+
+El tráfico sigue este camino:
+
+```
+apps → interfaz VPN de Android → hev-socks5-tunnel → proxy local → SSH o UDP Custom → servidor → internet
+```
+
+WireGuard usa su librería oficial, que se encarga de todo el recorrido.
+
+### Cliente de UDP Custom
+
+UDP Custom está basado en Hysteria 1, con un saludo distinto: envía el usuario y la contraseña en campos separados.
+`udpcustom/` adapta el cliente original a ese cambio. Usa Go 1.20 porque la versión de quic-go que necesita no admite otra más nueva.
 
 La carpeta `mock/` contiene un servidor local con páginas de prueba, y `scripts/actualizar-bloqueo.sh` renueva la lista de dominios.
 
@@ -122,4 +151,9 @@ Todas las versiones deben firmarse con la misma clave para que puedan actualizar
 Desarrollado por **Ismael Barrionuevo**.
 
 Estrellita, la monita aulladora roja que acompaña la espera, está dibujada y animada en Kotlin.
-La lista de dominios proviene de [StevenBlack/hosts](https://github.com/StevenBlack/hosts), con licencia MIT.
+Componentes de terceros:
+
+- [Hysteria](https://github.com/apernet/hysteria) y [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel), con licencia MIT.
+- [WireGuard para Android](https://git.zx2c4.com/wireguard-android/about/) y [sshj](https://github.com/hierynomus/sshj), con licencia Apache 2.0.
+- [Bouncy Castle](https://www.bouncycastle.org), con licencia propia de tipo MIT.
+- Lista de dominios de [StevenBlack/hosts](https://github.com/StevenBlack/hosts), con licencia MIT.

@@ -27,6 +27,15 @@ private val Claro = lightColorScheme(
     surfaceContainer = Color.White, outline = Color(0xFF75879A), outlineVariant = Color(0xFFD3DEE9),
 )
 
+enum class ModoDeTema(val nombre: String) { Automatico("Auto"), Claro("Claro"), Oscuro("Oscuro") }
+
 @Composable
-fun Tema(contenido: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Oscuro else Claro, content = contenido)
+fun esOscuro(modo: ModoDeTema) = when (modo) {
+    ModoDeTema.Automatico -> isSystemInDarkTheme()
+    ModoDeTema.Claro -> false
+    ModoDeTema.Oscuro -> true
+}
+
+@Composable
+fun Tema(modo: ModoDeTema = ModoDeTema.Automatico, contenido: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = if (esOscuro(modo)) Oscuro else Claro, content = contenido)

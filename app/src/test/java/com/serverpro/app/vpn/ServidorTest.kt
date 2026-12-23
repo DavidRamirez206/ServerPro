@@ -1,0 +1,50 @@
+package com.serverpro.app.vpn
+
+import com.serverpro.app.topeDeEscala
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ServidorTest {
+    @Test fun `un string con rango de puertos es UDP Custom`() {
+        assertEquals(Protocolo.AUTO, Servidor().conCadena("a.com:1-65535@ana:x")!!.protocolo)
+        val s = Servidor(protocolo = Protocolo.SSH).conCadena(" ca3.ejemplo.com:1-65535@ana-ejemplo.com:cla:ve@1\n")!!
+        assertEquals(Protocolo.UDP, s.protocolo)
+        assertEquals(listOf("ca3.ejemplo.com", "1-65535", "ana-ejemplo.com", "cla:ve@1"), listOf(s.host, s.puertosUdp, s.usuario, s.contrasena))
+        assertNull(s.problema())
+    }
+
+    @Test fun `un string con un puerto es SSH y un host suelto no es un string`() {
+        assertEquals(2222, Servidor().conCadena("1.2.3.4:2222@ana:x")!!.puerto)
+        assertNull(Servidor().conCadena("ejemplo.com"))
+    }
+
+    @Test fun `elige puertos validos`() {
+        repeat(200) { assertTrue(elegirPuerto("1-65535")!! in 1024..65535) }
+        assertEquals(53, elegirPuerto("53"))
+        for (malo in listOf("", "0", "9-2", "1-70000", "1-2-3", "-")) assertNull(malo, elegirPuerto(malo))
+    }
+
+    @Test fun `avisa lo que falta`() {
+        assertNotNull(Servidor().problema())
+        assertNotNull(Servidor(protocolo = Protocolo.WIREGUARD, wireguard = "x").problema())
+    }
+
+    @Test fun `el trafico guarda un minuto y no resta al reconectar`() {
+        var t = Trafico()
+        repeat(70) { t = t.sumar(1000, 10, 1f) }
+        assertEquals(60, t.muestras.size)
+        assertEquals(70_000, t.sumar(-500, -5, 1f).bajada)
+        assertEquals(2_000_000f, topeDeEscala(1_200_000f))
+    }
+
+    @Test fun `la velocidad declarada sube solo si se alcanza`() {
+        assertEquals(Tasa(100, 30), Tasa.para(true, 0, 0, 0))
+        assertEquals(Tasa(20, 8), Tasa.para(false, 400, 5_000, 1_000))
+        assertEquals(200, Tasa.aprender(100, 80f))
+        assertEquals(100, Tasa.aprender(100, 40f))
+        assertEquals(500, Tasa.aprender(400, 390f))
+    }
+}

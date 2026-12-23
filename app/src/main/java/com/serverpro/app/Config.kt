@@ -17,6 +17,9 @@ class Sitio(
     listas: String = "",
     val regexDias: String = "",
     zonaHoraria: String = "",
+    /** Puertos para conectarse desde la app; con [puertoSsh] en 0 solo se pueden copiar los datos. */
+    val puertoSsh: Int = 0,
+    val puertoUdpgw: Int = 0,
 ) {
     /** Lo que se le muestra a la persona, por ejemplo "ejemplo.com". */
     val dominio: String = URI(url).host.lowercase().removePrefix("www.")
@@ -62,6 +65,7 @@ class Config(val sitio: Sitio, bloqueadosExtra: String) {
                     BuildConfig.RESULT_TEMPLATE, BuildConfig.SITE1_USER_SELECTOR, BuildConfig.SITE1_PASSWORD_SELECTOR,
                     BuildConfig.SITE1_ALLOWED_DOMAINS, BuildConfig.SITE1_REJECT_COOKIES_SELECTOR,
                     BuildConfig.SITE1_LIST_PATHS, BuildConfig.SITE1_DAYS_REGEX, BuildConfig.SITE1_TIMEZONE,
+                    BuildConfig.SITE1_SSH_PORT.toIntOrNull() ?: 0, BuildConfig.SITE1_UDPGW_PORT.toIntOrNull() ?: 0,
                 ),
                 BuildConfig.EXTRA_BLOCKED_DOMAINS,
             )

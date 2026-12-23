@@ -50,6 +50,52 @@ private val estrellaDelLazo by lazy(LazyThreadSafetyMode.NONE) { estrella(Offset
 private val brillo by lazy(LazyThreadSafetyMode.NONE) { estrella(Offset.Zero, 4f) }
 private val LADOS = listOf(-1, 1)
 
+private val colaDormida by trazo("M72,50.5C83,53 88,44 82,39.5C78,37 74.5,40.5 77,43.5")
+private val letraZ by trazo("M0,0h4.6l-4.6,5h4.6")
+
+/** Estrellita echando una siesta, en la misma postura del icono. */
+@Composable
+fun EstrellitaDurmiendo(modifier: Modifier = Modifier) {
+    val ciclo = rememberInfiniteTransition(label = "siesta")
+    val tiempo by ciclo.animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing)), label = "respiración")
+    val sombra = MaterialTheme.colorScheme.outlineVariant
+    val letras = MaterialTheme.colorScheme.onSurfaceVariant
+
+    // El lienzo mide 76 x 50 unidades del icono, que empieza en (20, 10).
+    Canvas(modifier.size(274.dp, 180.dp)) {
+        val aire = sin(tiempo * 2 * PI).toFloat() // 1 con los pulmones llenos
+        withTransform({
+            scale(size.width / 76, size.width / 76, Offset.Zero)
+            translate(-20f, -10f)
+        }) {
+            drawOval(sombra, Offset(25f, 51f), Size(62f, 6f))
+            drawPath(colaDormida, PeloOscuro, style = Stroke(3f, cap = StrokeCap.Round))
+            drawPath(colaDormida, Pelo, style = Stroke(1.3f, cap = StrokeCap.Round))
+            // El lomo sube y baja al respirar.
+            scale(1f, 1 + 0.035f * aire, Offset(62f, 54f)) {
+                ovalo(Pelo, 60.5f, 45f, 29f, 18.6f)
+                ovalo(Dorado, 62.5f, 47.4f, 17.2f, 11.2f)
+            }
+            ovalo(PeloOscuro, 70f, 52.2f, 10.4f, 5.4f)
+            withTransform({
+                translate(42f, 42.8f - 0.35f * aire)
+                scale(0.45f, 0.45f, Offset.Zero)
+                translate(-50f, -63f)
+            }) { cabeza(0f, 0f, Ojos.Cerrados) }
+            for (x in listOf(35f, 49f)) ovalo(Cara, x, 53f, 6.8f, 4.2f)
+
+            // Tres zetas que suben, crecen y se desvanecen por turnos.
+            for (i in 0..2) {
+                val avance = (tiempo + i / 3f) % 1f
+                withTransform({
+                    translate(59f + 13f * avance, 32f - 19f * avance)
+                    scale(0.6f + 0.6f * avance, 0.6f + 0.6f * avance, Offset.Zero)
+                }) { drawPath(letraZ, letras, sin(avance * PI).toFloat(), Stroke(1.5f, cap = StrokeCap.Round)) }
+            }
+        }
+    }
+}
+
 private const val SUELO = 120f
 
 /** Parte del ciclo que pasa en el suelo, entre que cae y vuelve a saltar. */

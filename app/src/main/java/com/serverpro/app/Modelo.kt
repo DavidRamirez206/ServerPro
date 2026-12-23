@@ -1,6 +1,12 @@
 package com.serverpro.app
 
 import android.app.Application
+import android.app.UiModeManager
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -9,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.serverpro.app.vpn.Almacen
+import com.serverpro.app.vpn.Servidor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -16,18 +24,24 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 sealed interface Pantalla {
     data object Inicio : Pantalla
     data class Verificacion(val opcion: Opcion, val credenciales: Credenciales) : Pantalla
     data class Resultado(val conexion: Conexion) : Pantalla
+    data object Servidores : Pantalla
+    data object CrearCuenta : Pantalla
+    data object SinConexion : Pantalla
 }
 
 /**
- * Las credenciales no se guardan en archivos ni se envían a ningún servidor nuestro. La última conexión queda en el
- * estado que conserva Android, para no perderla si cierra la app mientras la persona la pega en otra.
+ * Las credenciales no se envían a ningún servidor nuestro. Solo se guardan, cifradas, las de los servidores que la
+ * persona agrega o con los que se conecta (ver [Almacen]). La última conexión queda además en el estado que conserva Android, para no perderla si cierra la app mientras la persona la pega en otra.
  */
 class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidViewModel(app) {
     private val config = Config.actual
@@ -83,7 +97,11 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
 
     /** [pais] null = automático: el servidor con más días de todos los países. */
     fun crearConexion(pais: Pais?) {
-        if (buscando || pantalla != Pantalla.Inicio || !freno.pasa()) return
+        if (buscando || pantalla != Pantalla.CrearCuenta || !freno.pasa()) return
+        if (!hayInternet()) {
+            pantalla = Pantalla.SinConexion
+            return
+        }
         buscando = true
         viewModelScope.launch {
             // Empezó al abrir la app; si un servidor no contesta, no se hace esperar a la persona por él.
@@ -100,6 +118,96 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
         val p = pantalla as? Pantalla.Verificacion ?: return
         if (!frenoRecarga.pasa()) return
         pantalla = p.copy(credenciales = generarCredenciales())
+    }
+
+    private val almacen = Almacen.de(app)
+
+    var servidores by mutableStateOf<List<Servidor>>(emptyList())
+        private set
+
+    /** La conexión elegida en el inicio; null si todavía no hay ninguna. */
+    var actual by mutableStateOf(almacen.ultimo?.takeIf { it.problema() == null })
+        private set
+
+    /** Guarda [s] y la deja elegida. Antes hay que comprobar que no tenga ningún [Servidor.problema]. */
+    fun usarServidor(s: Servidor) {
+        // El mismo servidor con el mismo usuario no se repite en la lista.
+        val previo = almacen.servidores.find { it.protocolo == s.protocolo && it.host == s.host && it.usuario == s.usuario && it.wireguard == s.wireguard }
+        val guardado = s.copy(id = previo?.id ?: UUID.randomUUID().toString())
+        almacen.guardar(guardado)
+        almacen.ultimo = guardado
+        actual = guardado
+        pantalla = Pantalla.Inicio
+    }
+
+    /** Pasa al inicio con la cuenta recién creada, que sirve tanto para UDP Custom como para SSH. */
+    fun usarCuenta(c: Conexion) {
+        usarServidor(c.aServidor(sitio))
+        guardarConexion(null)
+    }
+
+    private val ajustes = app.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+
+    var tema by mutableStateOf(ModoDeTema.entries.find { it.name == ajustes.getString("tema", null) } ?: ModoDeTema.Automatico)
+        private set
+
+    fun cambiarTema(t: ModoDeTema) {
+        tema = t
+        ajustes.edit().putString("tema", t.name).apply()
+        // Desde Android 12 también cambia la pantalla de arranque, que se dibuja antes que la app.
+        if (Build.VERSION.SDK_INT >= 31) {
+            getApplication<Application>().getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                when (t) {
+                    ModoDeTema.Automatico -> UiModeManager.MODE_NIGHT_AUTO
+                    ModoDeTema.Claro -> UiModeManager.MODE_NIGHT_NO
+                    ModoDeTema.Oscuro -> UiModeManager.MODE_NIGHT_YES
+                },
+            )
+        }
+    }
+
+    fun verCrearCuenta() {
+        guardarConexion(null)
+        pantalla = if (hayInternet()) Pantalla.CrearCuenta else Pantalla.SinConexion
+        actualizar()
+    }
+
+    /**
+     * Con [comprobado], exige que Android haya confirmado que la red sale a internet. No siempre lo consigue aunque
+     * funcione, por eso solo se usa cuando ya falló algo.
+     */
+    fun hayInternet(comprobado: Boolean = false): Boolean {
+        val redes = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+        val red = redes.getNetworkCapabilities(redes.activeNetwork) ?: return false
+        return red.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            (!comprobado || red.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+    }
+
+    /** Prueba de verdad: intenta llegar a la página que crea las cuentas. */
+    suspend fun probarInternet(): Boolean = hayInternet() && withContext(Dispatchers.IO) {
+        runCatching { Socket().use { it.connect(InetSocketAddress(Uri.parse(sitio.url).host, 443), 4000) } }.isSuccess
+    }
+
+    /** La página no cargó. Devuelve true si fue por falta de internet, y entonces ya cambió de pantalla. */
+    fun faltaInternet(): Boolean {
+        if (hayInternet(comprobado = true)) return false
+        pantalla = Pantalla.SinConexion
+        return true
+    }
+
+    fun verServidores() {
+        almacen.servidores.let { todos -> (todos - todos.vigentes().toSet()).forEach { almacen.borrar(it.id) } }
+        servidores = almacen.servidores
+        pantalla = Pantalla.Servidores
+    }
+
+    fun borrarServidor(s: Servidor) {
+        almacen.borrar(s.id)
+        if (actual?.id == s.id) {
+            almacen.ultimo = null
+            actual = null
+        }
+        servidores = almacen.servidores
     }
 
     private val lineasVistas = HashSet<String>()
@@ -128,11 +236,10 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
         if (pantalla == Pantalla.Inicio) return
         guardarConexion(null)
         pantalla = Pantalla.Inicio
-        actualizar()
     }
 
-    /** Vuelve a consultar los días y la velocidad; se llama cada vez que se ve la pantalla de inicio. */
+    /** Vuelve a consultar los días y la velocidad; se llama cada vez que se va a crear una cuenta. */
     fun actualizar() {
-        if (pantalla == Pantalla.Inicio && medicion.isCompleted) medicion = medir()
+        if (pantalla == Pantalla.CrearCuenta && medicion.isCompleted) medicion = medir()
     }
 }

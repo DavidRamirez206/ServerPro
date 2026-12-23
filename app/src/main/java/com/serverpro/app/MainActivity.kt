@@ -6,10 +6,13 @@ import android.os.Bundle
 import android.os.LocaleList
 import android.os.Looper
 import android.webkit.WebView
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 
 class MainActivity : ComponentActivity() {
     private val modelo: Modelo by viewModels()
@@ -30,7 +33,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            Tema { Aplicacion(modelo) }
+            val oscuro = esOscuro(modelo.tema)
+            // Los iconos de la barra de estado también cambian con el tema elegido.
+            LaunchedEffect(oscuro) {
+                val estilo = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { oscuro }
+                enableEdgeToEdge(estilo, estilo)
+            }
+            Tema(modelo.tema) { Aplicacion(modelo) }
         }
         // Arranca el motor web cuando la pantalla ya está dibujada, para que la página abra antes.
         Looper.myQueue().addIdleHandler {
