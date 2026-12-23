@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icono_fondo">#1B5E9B</color>
+    <!-- El mismo fondo que usa la app (Tema.kt), para que al abrirla no se vea otro color -->
+    <color name="fondo">#F5F8FC</color>
+</resources>

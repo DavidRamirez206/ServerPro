@@ -1,0 +1,81 @@
+# El .env se sube a propósito: solo tiene configuración pública, sin secretos.
+# Si algún día hace falta un secreto, va en los secretos de GitHub o en .env.local.
+.env.*
+!.env.example
+
+# Claves de firma y credenciales: nunca se suben
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.base64
+keystore.properties
+signing.properties
+secrets.properties
+google-services.json
+service-account*.json
+
+# Gradle y Kotlin
+.gradle/
+.kotlin/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+.gradletasknamecache
+
+# Android
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+output-metadata.json
+lint-results*.*
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.hprof
+*.trace
+mapping.txt
+
+# Editores
+.idea/
+*.iml
+.vscode/
+.fleet/
+.settings/
+.project
+.classpath
+*.swp
+*.swo
+*~
+
+# Herramientas personales
+.direnv/
+.envrc
+
+# Python (mock/)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+.directory
+.Trash-*/
+
+# Temporales
+*.log
+*.tmp
+*.bak
+*.orig
+*.rej
+tmp/
+
+# Copia suelta para compartir código por chat
+para-compartir.md

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: pantalla con el icono que muestra el sistema al abrir la app -->
+    <style name="Tema" parent="TemaBase">
+        <item name="android:windowSplashScreenBackground">@color/fondo</item>
+    </style>
+</resources>
