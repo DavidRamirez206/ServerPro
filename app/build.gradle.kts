@@ -136,6 +136,7 @@ android {
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("udpcustom"))
     // El cliente de UDP Custom es un programa: Android tiene que extraerlo para poder ejecutarlo.
     packaging.jniLibs.useLegacyPackaging = true
+    packaging.resources.merges += setOf("META-INF/LICENSE.md", "META-INF/NOTICE.md")
     packaging.resources.excludes += listOf("META-INF/versions/**", "META-INF/*.kotlin_module", "org/bouncycastle/pqc/**")
 
     buildFeatures {
@@ -177,5 +178,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("com.hierynomus:sshj:0.50.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
+    // sshj la necesita para las claves PEM con contraseña, pero no la declara.
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
     testImplementation("junit:junit:4.13.2")
 }
