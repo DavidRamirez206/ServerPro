@@ -14,11 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -221,124 +223,139 @@ private val estrellaDeMar by lazy(LazyThreadSafetyMode.NONE) { estrella(Offset.Z
 
 // ---- De noche ----
 
-private val pared = Brush.verticalGradient(listOf(Color(0xFF3A4588), Color(0xFF2B3368)), startY = 0f, endY = 91f)
-/** Con las luces apagadas, oscurece todo menos lo que alumbra el celular. */
-private val penumbra = Brush.radialGradient(
-    0f to Color(0x000A0E22), 0.22f to Color(0x140A0E22), 0.5f to Color(0x850A0E22), 1f to Color(0xB80A0E22), center = Offset(35f, 65f), radius = 60f,
-)
-private val haz = Brush.horizontalGradient(listOf(Color(0x00CDEBFF), Color(0x99CDEBFF)), startX = 30f, endX = 45f)
-private val halo = Brush.radialGradient(listOf(Color(0x668CC8FF), Color(0x008CC8FF)), Offset(41f, 65f), 26f)
-private val luzDeLuna = Brush.radialGradient(listOf(Color(0x59FFF3C4), Color(0x00FFF3C4)), Offset(82f, 28f), 11f)
-private val desvanecer = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = -4f, endY = 18f)
-private val Pijama = Color(0xFF8DB4F0)
-private val Mueble = Color(0xFF94664F)
-private val Cobija = Color(0xFF7466C8)
-private val BANDERINES = listOf(Coral, Oro, Color(0xFF5CCBDB), Rosa, Color(0xFF47B96C))
+// La oscuridad está en los colores, azules y violetas, y no en una capa negra encima: así todo se ve tan limpio como de día.
+private val pared = Brush.verticalGradient(listOf(Color(0xFF4A45A8), Color(0xFF332F85)), startY = 0f, endY = 88f)
+private val cieloNocturno = Brush.verticalGradient(listOf(Color(0xFF16216B), Color(0xFF3550B5)), startY = 14f, endY = 45f)
+private val brilloDeLuna = Brush.radialGradient(listOf(Color(0x73FFF3C4), Color(0x00FFF3C4)), Offset(82f, 28f), 14f)
+private val brilloDelCelular = Brush.radialGradient(listOf(Color(0xB39FDCFF), Color(0x4D7FC4FF), Color(0x007FC4FF)), Offset(51f, 64f), 25f)
+private val luzEnLaCara = Brush.radialGradient(listOf(Color(0x80D6F1FF), Color(0x00D6F1FF)), Offset(47f, 63f), 13f)
+private val ladoOscuro = Brush.horizontalGradient(listOf(Color(0x4D3A1F7E), Color(0x003A1F7E)), startX = 17f, endX = 36f)
+private val desvanecer = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = -4f, endY = 16f)
+private val Madera2 = Color(0xFF8A527E)
+private val MaderaClara = Color(0xFFA9699A)
+private val Pijama = Color(0xFF7CC6F2)
+private val PijamaOscuro = Color(0xFF4A93CE)
+private val Cobija = Color(0xFF7A5CE0)
+private val BANDERINES = listOf(Color(0xFFE86A8C), Color(0xFFF0B45A), Color(0xFF5DB9E0), Color(0xFFC77BE0), Color(0xFF58BFA0))
 
-private val cortinas by trazo("M65,15H76Q76,30 68.500,45H64Q66,30 65,15ZM99,15H88Q88,30 95.500,45H100Q98,30 99,15Z")
-private val pantalla by trazo("M85.500,65.500L88,56.500H95L97.500,65.500Z")
-private val manta by trazo("M25,86Q26,77 35,76T46,71Q51,62.500 57,63T67,73Q75,75 76.500,79V88Q68,91 58,89T40,89.500T25,88Z")
-private val doblez by trazo("M27.500,86.500Q28.500,79 36,78T45,74")
-private val rayo by trazo("M45.200,58.500L43,71L30,71.500Q25,62 29,53Z")
-private val luna by trazo("M84,22A6.500,6.500 0 1 0 88.500,31.500A5.600,5.600 0 0 1 84,22Z")
+private val ventana by trazo("M69,45V28A13,13 0 0 1 95,28V45Z")
+private val luna by trazo("M84.500,19.500A8.500,8.500 0 1 0 90.500,32.300A7.400,7.400 0 0 1 84.500,19.500Z")
+private val cortinas by trazo("M64,13H76Q76.500,29 69,37Q71,42 71,49H63Q65,30 64,13ZM100,13H88Q87.500,29 95,37Q93,42 93,49H101Q99,30 100,13Z")
+private val pliegues by trazo("M68,15Q69,28 66.500,36M72,15Q72.500,27 68,35M96,15Q95,28 97.500,36M92,15Q91.500,27 96,35")
+private val claroDeLuna by trazo("M69,45H95L78,91H36Z")
+private val pantalla by trazo("M87.500,66L90,57H96L98.500,66Z")
+private val cobija by trazo("M39,91V86Q40,77 47,76Q58,74.500 66,76Q69.500,69.500 75,70.500Q81,72 81.500,81V91Q76,93 70.500,91T60,91T49.500,91T39,91Z")
+private val sombraDeCobija by trazo("M39,91V88Q58,83 81.500,86V91Q76,93 70.500,91T60,91T49.500,91T39,91Z")
+private val doblez by trazo("M41.500,88.500Q42,79.500 49,78.300")
+private val brazoEnLaCama by trazo("M34,71Q39.500,85 51,72.500")
 private val estrellita by lazy(LazyThreadSafetyMode.NONE) { estrella(Offset.Zero, 1.6f) }
 
+private fun DrawScope.estrellitas(lugares: List<Pair<Float, Float>>, color: Color = Oro) {
+    for ((x, y) in lugares) withTransform({ translate(x, y) }) { drawPath(estrellita, color) }
+}
+
 private fun DrawScope.cama() {
-    // Pared con estrellitas, piso y alfombra
-    drawRect(pared, Offset(0f, -5f), Size(100f, 97f))
-    for (fila in 0..5) for (n in 0..6) {
-        withTransform({ translate(4f + n * 16f + (fila % 2) * 8f, 8f + fila * 15f) }) { drawPath(estrellita, Oro, alpha = 0.22f) }
-    }
-    drawRect(Color(0xFF6B4A52), Offset(0f, 91f), Size(100f, 30f))
-    drawRect(Color(0xFF5561A0), Offset(0f, 89.6f), Size(100f, 2f))
-    ovalo(Color(0xFFD9668F), 44f, 97f, 74f, 7f)
-    ovalo(Color(0xFFF2A3BF), 44f, 97f, 62f, 4.6f)
+    // Pared, piso y alfombra
+    drawRect(pared, Offset(0f, -5f), Size(100f, 95f))
+    estrellitas(listOf(6f to 38f, 17f to 31f, 27f to 41f, 61f to 38f, 58f to 50f, 92f to 54f, 74f to 56f, 5f to 9f, 34f to 8f, 55f to 9f), Color(0xFF6A64C8))
+    drawRect(Color(0xFF2A2468), Offset(0f, 89f), Size(100f, 32f))
+    drawRect(Color(0xFF6A64C8), Offset(0f, 88f), Size(100f, 1.6f))
+    drawPath(claroDeLuna, Color(0x17DCE6FF))
+    ovalo(Color(0xFF8E4FA8), 43f, 97f, 78f, 7f)
+    ovalo(Color(0xFFB673CC), 43f, 97f, 66f, 4.6f)
 
     // Banderines
-    drawPath(Path().apply { moveTo(-1f, 15f); quadraticTo(30f, 33f, 63f, 14f) }, Crema, style = Stroke(0.6f))
+    drawPath(Path().apply { moveTo(-1f, 14f); quadraticTo(30f, 31f, 62f, 13f) }, Color(0xFFD8D4FF), style = Stroke(0.6f))
     for (i in 0..8) {
         val t = 0.06f + i * 0.11f
-        val x = (1 - t) * (1 - t) * -1 + 2 * t * (1 - t) * 30 + t * t * 63
-        val y = (1 - t) * (1 - t) * 15 + 2 * t * (1 - t) * 33 + t * t * 14
-        drawPath(Path().apply { moveTo(x - 2.3f, y); lineTo(x + 2.3f, y); lineTo(x, y + 5f); close() }, BANDERINES[i % BANDERINES.size])
+        val x = (1 - t) * (1 - t) * -1 + 2 * t * (1 - t) * 30 + t * t * 62
+        val y = (1 - t) * (1 - t) * 14 + 2 * t * (1 - t) * 31 + t * t * 13
+        drawPath(Path().apply { moveTo(x - 2.4f, y); lineTo(x + 2.4f, y); lineTo(x, y + 5.2f); close() }, BANDERINES[i % BANDERINES.size])
     }
 
     // Un cuadro de su día en la playa
-    drawRoundRect(Mueble, Offset(38f, 32f), Size(20f, 15f), CornerRadius(1.2f))
-    drawRect(Color(0xFFBFE9F7), Offset(39.5f, 33.5f), Size(17f, 12f))
-    drawRect(Color(0xFF3FA9D0), Offset(39.5f, 39.5f), Size(17f, 3f))
-    drawRect(Color(0xFFF3D595), Offset(39.5f, 42.3f), Size(17f, 3.2f))
-    drawCircle(Color(0xFFFFD84F), 1.7f, Offset(52.5f, 36.5f))
-    drawLine(Mueble, Offset(43f, 43.5f), Offset(44f, 38f), 0.9f, StrokeCap.Round)
+    drawRoundRect(MaderaClara, Offset(35f, 30f), Size(20f, 15f), CornerRadius(1.2f))
+    drawRect(Color(0xFF8FC6EC), Offset(36.5f, 31.5f), Size(17f, 12f))
+    drawRect(Color(0xFF3F87CC), Offset(36.5f, 37.5f), Size(17f, 3f))
+    drawRect(Color(0xFFE0BC95), Offset(36.5f, 40.3f), Size(17f, 3.2f))
+    drawCircle(Oro, 1.7f, Offset(49.5f, 34.5f))
+    drawLine(Madera2, Offset(40f, 41.5f), Offset(41f, 36f), 0.9f, StrokeCap.Round)
     for ((dx, dy) in listOf(-2.6f to 0.6f, -1.6f to -1.6f, 1.6f to -1.6f, 2.8f to 0.5f)) {
-        drawLine(Color(0xFF2E9E5B), Offset(44f, 38f), Offset(44f + dx, 38f + dy), 0.9f, StrokeCap.Round)
+        drawLine(Color(0xFF2F9A78), Offset(41f, 36f), Offset(41f + dx, 36f + dy), 0.9f, StrokeCap.Round)
     }
 
-    // Mesita con su lámpara apagada
-    drawRoundRect(Mueble, Offset(81f, 75f), Size(17f, 18f), CornerRadius(1.5f))
-    drawRoundRect(Color(0xFFB07F63), Offset(79.5f, 73f), Size(20f, 2.8f), CornerRadius(1.2f))
-    drawRoundRect(Color(0xFFB07F63), Offset(83f, 78f), Size(13f, 6f), CornerRadius(1f))
-    drawCircle(Oro, 0.9f, Offset(89.5f, 81f))
-    drawLine(Color(0xFFB07F63), Offset(91.5f, 72f), Offset(91.5f, 65f), 1.3f)
-    ovalo(Color(0xFFB07F63), 91.5f, 72.6f, 7f, 1.9f)
-    drawPath(pantalla, Color(0xFFF2C078))
+    // Ventana con la luna
+    drawPath(ventana, Color(0xFFD8D4FF), style = Stroke(3f))
+    drawPath(ventana, cieloNocturno)
+    drawCircle(brilloDeLuna, 14f, Offset(82f, 28f))
+    drawPath(luna, Color(0xFFFFF0B8))
+    estrellitas(listOf(88.5f to 24.5f, 76f to 40f, 87f to 40.5f))
+    drawPath(cortinas, Color(0xFFB07BE8))
+    drawPath(pliegues, Color(0xFF8D5BC9), style = Stroke(0.8f, cap = StrokeCap.Round))
+    for (x in listOf(64.500f, 95.500f)) drawLine(Oro, Offset(x, 37f), Offset(x + 4f, 37f), 1.4f, StrokeCap.Round)
+    drawLine(Color(0xFFD8D4FF), Offset(62f, 12.6f), Offset(101f, 12.6f), 1.5f, StrokeCap.Round)
+
+    // Mesita con la lámpara apagada y el reloj
+    drawRoundRect(Madera2, Offset(85.5f, 76f), Size(14f, 17f), CornerRadius(1.5f))
+    drawRoundRect(MaderaClara, Offset(84f, 73.8f), Size(17f, 2.8f), CornerRadius(1.2f))
+    drawRoundRect(MaderaClara, Offset(87.5f, 79f), Size(10f, 6f), CornerRadius(1f))
+    drawCircle(Oro, 0.9f, Offset(92.5f, 82f))
+    drawLine(MaderaClara, Offset(93f, 73f), Offset(93f, 65f), 1.3f)
+    ovalo(MaderaClara, 93f, 73.4f, 6.5f, 1.9f)
+    drawPath(pantalla, Color(0xFFE3B4DC))
+    drawRoundRect(Color(0xFF1B1748), Offset(84.6f, 69.6f), Size(6.6f, 4.2f), CornerRadius(1f))
+    for (x in listOf(85.900f, 87f, 88.800f, 89.900f)) drawLine(Color(0xFF7DF0CF), Offset(x, 70.8f), Offset(x, 72.6f), 0.55f)
 
     // Cama
-    for (x in listOf(6f, 73.5f)) drawLine(Mueble, Offset(x, 86f), Offset(x, 95f), 2.6f, StrokeCap.Round)
-    drawRoundRect(Mueble, Offset(2.5f, 51f), Size(6.5f, 40f), CornerRadius(3f))
-    drawRoundRect(Color(0xFFE8ECFB), Offset(7f, 78f), Size(69f, 10f), CornerRadius(3f))
-    rotate(14f, Offset(15f, 67f)) { drawRoundRect(Color(0xFFC9D3F2), Offset(9f, 54f), Size(12f, 26f), CornerRadius(5.5f)) }
-    rotate(24f, Offset(20f, 70f)) { drawRoundRect(Color(0xFFF4F6FF), Offset(14f, 58f), Size(12f, 24f), CornerRadius(5.5f)) }
+    for (x in listOf(8f, 77.5f)) drawLine(Madera2, Offset(x, 90f), Offset(x, 96f), 2.8f, StrokeCap.Round)
+    drawRoundRect(MaderaClara, Offset(3f, 48f), Size(8f, 46f), CornerRadius(4f))
+    drawRoundRect(Madera2, Offset(6f, 88f), Size(75f, 5f), CornerRadius(2f))
+    drawRoundRect(Color(0xFFDAD8FF), Offset(8f, 80f), Size(73f, 9.5f), CornerRadius(3.5f))
+    rotate(-14f, Offset(17f, 68f)) { drawRoundRect(Color(0xFFB9B4F0), Offset(9.5f, 52f), Size(14f, 31f), CornerRadius(6.5f)) }
+    rotate(-26f, Offset(23f, 72f)) { drawRoundRect(Color(0xFFF1EFFF), Offset(16.5f, 58f), Size(14f, 28f), CornerRadius(6.5f)) }
 
-    // Estrellita recostada, mirando el celular
-    rotate(38f, Offset(32f, 77f)) { ovalo(Pijama, 32f, 77f, 23f, 16f) }
-    drawPath(manta, Cobija)
-    drawPath(doblez, Color(0xFFA99FEA), style = Stroke(4f, cap = StrokeCap.Round))
-    for ((x, y) in listOf(38f to 84f, 50f to 80f, 58f to 70f, 62f to 83f, 71f to 80f)) {
-        withTransform({ translate(x, y) }) { drawPath(estrellita, Oro, alpha = 0.9f) }
-    }
-    drawLine(Color(0xFF7BA3E2), Offset(35f, 74.5f), Offset(44.5f, 70f), 6f, StrokeCap.Round) // el otro brazo, detrás
-    brazo(brazoEnLaCama, Pijama, Color(0xFF4F6FB0))
-    drawLine(Color(0xFFE3EDFF), Offset(42.6f, 71.4f), Offset(45.4f, 74.2f), 1.3f, StrokeCap.Round) // el puño de la manga
-    withTransform({
-        translate(24f, 62f)
-        rotate(6f, Offset.Zero)
-        scale(0.45f, 0.45f, Offset.Zero)
-        translate(-50f, -63f)
-    }) { cabezaDeLado(conGafas = false) }
-    drawRoundRect(Mueble, Offset(4f, 87f), Size(72f, 4.6f), CornerRadius(1.5f))
-    drawRoundRect(Mueble, Offset(74f, 72f), Size(5f, 20f), CornerRadius(2.4f))
-    for (x in listOf(83f, 90f)) {
-        ovalo(Rosa, x, 97.4f, 6.4f, 3.2f)
-        ovalo(Color(0xFFFFD3E4), x - 1.2f, 96.9f, 2.8f, 1.6f)
+    // La luz del celular en la pared, detrás de ella para no quitarle color
+    drawCircle(brilloDelCelular, 25f, Offset(51f, 64f))
+
+    // Estrellita, en la misma postura que en la playa
+    enCapa {
+        drawLine(PijamaOscuro, Offset(39f, 74.5f), Offset(51f, 69f), 4.6f, StrokeCap.Round)
+        rotate(38f, Offset(39f, 77f)) { ovalo(Pijama, 39f, 77f, 23f, 16f) }
+        drawPath(cobija, Cobija)
+        drawPath(sombraDeCobija, Color(0xFF6246C4))
+        drawPath(doblez, Color(0xFFBBA9FF), style = Stroke(4.4f, cap = StrokeCap.Round))
+        estrellitas(listOf(53f to 81f, 60f to 87.5f, 64f to 80.5f, 73f to 76f, 75.500f to 85f, 50f to 88f))
+        brazo(brazoEnLaCama, Pijama, PijamaOscuro)
+        drawLine(Color.White, Offset(48.4f, 71.6f), Offset(51.6f, 74.6f), 1.4f, StrokeCap.Round) // el puño de la manga
+        withTransform({
+            translate(31f, 62.500f)
+            rotate(-3f, Offset.Zero)
+            scale(0.46f, 0.46f, Offset.Zero)
+            translate(-50f, -63f)
+        }) { cabezaDeLado(conGafas = false) }
+        // La cara recibe la luz y la nuca queda en sombra.
+        drawRect(ladoOscuro, Offset(0f, 40f), Size(60f, 40f), blendMode = BlendMode.SrcAtop)
+        drawRect(luzEnLaCara, Offset(30f, 48f), Size(30f, 30f), blendMode = BlendMode.SrcAtop)
     }
 
-    // Solo alumbran la luna y el celular.
-    drawRect(penumbra, Offset(0f, -5f), Size(100f, 130f))
-    drawCircle(halo, 26f, Offset(41f, 65f))
-    drawPath(rayo, haz)
-    rotate(12f, Offset(46f, 65f)) {
-        drawRoundRect(Color(0xFFE4F5FF), Offset(43.6f, 58f), Size(3f, 14f), CornerRadius(1.2f))
-        drawRoundRect(Color(0xFF2A3050), Offset(44.8f, 58f), Size(4.4f, 14f), CornerRadius(1.2f))
-        for (y in listOf(60.2f, 62.2f)) ovalo(Color(0xFF6C78A8), 47.3f, y, 1.2f)
+    // El celular
+    rotate(12f, Offset(53.5f, 64f)) {
+        drawRoundRect(Color.White, Offset(50.6f, 56f), Size(4f, 15.5f), CornerRadius(1.4f))
+        drawRoundRect(Color(0xFF2B2560), Offset(52.3f, 56f), Size(5f, 15.5f), CornerRadius(1.4f))
+        for (y in listOf(58.5f, 60.8f)) ovalo(Color(0xFF8F88DC), 55.2f, y, 1.4f)
     }
-    ovalo(Color(0xFFF2CBA6), 46.3f, 70f, 4.4f, 4.2f)
+    ovalo(Cara, 52.8f, 70.3f, 4.8f, 4.4f)
 
-    // Ventana con cortinas y el reloj de la mesita
-    drawRoundRect(Color(0xFF47507E), Offset(69f, 16f), Size(26f, 26f), CornerRadius(1.5f))
-    drawRect(Color(0xFF23306B), Offset(70.5f, 17.5f), Size(23f, 23f))
-    drawCircle(luzDeLuna, 11f, Offset(82f, 28f))
-    drawPath(luna, Color(0xFFFFF0B8))
-    for ((x, y) in listOf(77.5f to 21f, 78f to 36f, 88.500f to 21f, 86f to 37.5f)) {
-        withTransform({ translate(x, y) }) { drawPath(estrellita, Oro, alpha = 0.9f) }
+    for (x in listOf(70f, 77f)) {
+        ovalo(Color(0xFFF07FB0), x, 97.6f, 6.2f, 3.2f)
+        ovalo(Color(0xFFFFC4DC), x - 1.2f, 97.1f, 2.8f, 1.6f)
     }
-    drawLine(Color(0xFF47507E), Offset(70f, 29.5f), Offset(94f, 29.5f), 0.9f)
-    drawPath(cortinas, Color(0xFF574B94))
-    drawLine(Color(0xFF7A6A8C), Offset(63f, 14.6f), Offset(100.5f, 14.6f), 1.3f, StrokeCap.Round)
-    drawRoundRect(Color(0xFF11142A), Offset(80.3f, 68.6f), Size(7.6f, 4.4f), CornerRadius(1f))
-    for (x in listOf(81.8f, 83.1f, 85.1f, 86.4f)) drawLine(Color(0xFF6FE3C1), Offset(x, 69.8f), Offset(x, 71.8f), 0.6f)
-
     drawRect(desvanecer, Offset(0f, -200f), Size(100f, 325f), blendMode = BlendMode.DstIn)
 }
 
-private val brazoEnLaCama by trazo("M28,71Q35.500,84.500 44.500,72.500")
+/** Dibuja aparte, para que la luz y la sombra que se pinten dentro caigan solo sobre lo dibujado. */
+private inline fun DrawScope.enCapa(dibujo: DrawScope.() -> Unit) {
+    drawContext.canvas.saveLayer(Rect(0f, -5f, 100f, 125f), Paint())
+    dibujo()
+    drawContext.canvas.restore()
+}
