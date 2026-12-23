@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.serverpro.app.vpn.Almacen
 import com.serverpro.app.vpn.EstadoVpn
 import com.serverpro.app.vpn.Servidor
@@ -133,18 +135,24 @@ internal fun detalle(s: Servidor) = "${s.titulo} · ${s.protocolo.nombre}"
 /** Huawei y otras marcas cierran la VPN con la pantalla apagada si la app no está exenta del ahorro de batería. */
 @SuppressLint("BatteryLife") // La app se reparte fuera de Google Play y mantener la VPN es su función.
 @Composable
-internal fun PermisoDeBateria(boton: @Composable (() -> Unit) -> Unit) {
+internal fun PermisoDeBateria(interruptor: @Composable (Boolean, () -> Unit) -> Unit) {
     val contexto = LocalContext.current
     val energia = remember { contexto.getSystemService(PowerManager::class.java) }
-    var exenta by remember { mutableStateOf(energia.isIgnoringBatteryOptimizations(contexto.packageName)) }
-    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        exenta = energia.isIgnoringBatteryOptimizations(contexto.packageName)
+    var activo by remember { mutableStateOf(energia.isIgnoringBatteryOptimizations(contexto.packageName)) }
+    LifecycleResumeEffect(Unit) {
+        activo = energia.isIgnoringBatteryOptimizations(contexto.packageName) // al volver de los ajustes
+        onPauseOrDispose {}
     }
-    if (exenta) return
-    boton {
-        val directo = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${contexto.packageName}"))
-        runCatching { pedir.launch(directo) }
-            .onFailure { runCatching { pedir.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+    interruptor(activo) {
+        val app = Uri.parse("package:${contexto.packageName}")
+        // Android deja que la app pida el permiso, pero no que se lo quite: eso se hace en su pantalla de batería.
+        val pantallas = listOf(
+            Intent(if (activo) "android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL" else Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, app),
+            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+        )
+        if (pantallas.any { runCatching { contexto.startActivity(it) }.isSuccess } && activo) {
+            Toast.makeText(contexto, "Para apagarlo, elige «Optimizado»", Toast.LENGTH_LONG).show()
+        }
     }
 }
 

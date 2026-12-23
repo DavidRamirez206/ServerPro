@@ -104,7 +104,7 @@ fun Aplicacion(modelo: Modelo) {
     // Aquí y no en cada pantalla: la respuesta del permiso llega aunque la pantalla haya cambiado.
     val conectar = recordarConectar()
     Surface(Modifier.fillMaxSize()) {
-        Box(Modifier.sinToquesHeredados(modelo.pantalla).safeDrawingPadding()) {
+        Box(Modifier.sinToquesHeredados(modelo.pantalla)) {
             AnimatedContent(
                 modelo.pantalla,
                 transitionSpec = {
@@ -117,7 +117,8 @@ fun Aplicacion(modelo: Modelo) {
                 contentKey = { it::class },
                 label = "pantalla",
             ) { p ->
-                when (p) {
+                // El inicio llega hasta los bordes de la pantalla y pone sus propios márgenes.
+                Box(if (p == Pantalla.Inicio) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) { when (p) {
                     Pantalla.Inicio -> Principal(
                         modelo.actual, conectar, modelo::usarServidor, modelo::borrarServidor, modelo::verCrearCuenta, modelo::verServidores,
                             modelo.tema, modelo::cambiarTema,
@@ -131,7 +132,7 @@ fun Aplicacion(modelo: Modelo) {
                         modelo.actual?.let(conectar)
                     }
                     Pantalla.Servidores -> MisServidores(modelo.servidores, modelo::usarServidor, modelo::borrarServidor, modelo::volverAlInicio)
-                }
+                } }
             }
         }
     }

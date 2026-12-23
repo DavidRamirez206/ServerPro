@@ -1,5 +1,11 @@
 package com.serverpro.app
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -63,6 +69,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,6 +103,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -143,7 +152,7 @@ internal fun Principal(
         gesturesEnabled = menu.isOpen,
         drawerContent = { Menu(tema, alCambiarTema, { cerrarY {} }, { cerrarY(alCrearCuenta) }, { cerrarY(alVerServidores) }) },
     ) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ alcance.launch { menu.open() } }) { Icon(Iconos.Menu, "Abrir el menú") }
                 Text("ServerPro", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -154,13 +163,13 @@ internal fun Principal(
                 }
             }
             HorizontalPager(paginas, Modifier.weight(1f), beyondViewportPageCount = 1) { pagina ->
-                if (pagina == 1) Registros(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 16.dp)) else Box(Modifier.fillMaxSize()) {
+                if (pagina == 1) Registros(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 16.dp)) else Box(Modifier.fillMaxSize()) {
                     val visible = trasElSalto(estado)
                     androidx.compose.animation.AnimatedVisibility(visible is EstadoVpn.Conectada, enter = fadeIn(tween(500)), exit = fadeOut(tween(200))) {
                         Escena(Modifier.fillMaxSize())
                     }
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         val trafico by Vpn.trafico.collectAsState()
@@ -251,7 +260,11 @@ private fun Menu(
         Opcion("Conexión", Iconos.Conexion, true, alCerrar)
         Opcion("Crear cuenta de conexión", Iconos.CrearCuenta, false, alCrearCuenta)
         Opcion("Mis servidores", Iconos.Servidores, false, alVerServidores)
-        PermisoDeBateria { pedir -> Opcion("Evitar que se corte", Iconos.Bateria, false, pedir) }
+        PermisoDeBateria { activo, alCambiar ->
+            Opcion("Seguir en segundo plano", Iconos.Bateria, false, alCambiar, Modifier.semantics { stateDescription = if (activo) "Activado" else "Desactivado" }) {
+                Switch(activo, null)
+            }
+        }
         Spacer(Modifier.weight(1f))
         Text("Tema", Modifier.padding(start = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleSmall)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
@@ -265,8 +278,10 @@ private fun Menu(
 }
 
 @Composable
-private fun Opcion(texto: String, icono: ImageVector, elegida: Boolean, alTocar: () -> Unit) = NavigationDrawerItem(
-    { Text(texto, style = MaterialTheme.typography.titleSmall) }, elegida, alTocar, Modifier.padding(vertical = 2.dp), icon = { Icon(icono, null) },
+private fun Opcion(
+    texto: String, icono: ImageVector, elegida: Boolean, alTocar: () -> Unit, modifier: Modifier = Modifier, alFinal: @Composable (() -> Unit)? = null,
+) = NavigationDrawerItem(
+    { Text(texto, style = MaterialTheme.typography.titleSmall) }, elegida, alTocar, modifier.padding(vertical = 2.dp), icon = { Icon(icono, null) }, badge = alFinal,
 )
 
 /** Ventana para elegir el tipo de conexión y escribir sus datos. */
