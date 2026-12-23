@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -151,6 +150,7 @@ private fun DrawScope.playa() {
         ovalo(Pelo, 51.5f, 78f, 20f, 14.5f)
         ovalo(Dorado, 52.5f, 77f, 13f, 9f)
     }
+    brazo(brazoEnLaPlaya, Pelo, PeloOscuro)
     withTransform({
         translate(43f, 65f)
         rotate(-12f, Offset.Zero)
@@ -164,9 +164,7 @@ private fun DrawScope.playa() {
     ovalo(Color.White, 61f, 73.300f, 6.6f, 2.2f)
     ovalo(Rosa, 64.6f, 72.6f, 2.8f)
     ovalo(Oro, 64.6f, 72.6f, 1.1f)
-    drawPath(brazo, PeloOscuro, style = Stroke(4.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(brazo, Pelo, style = Stroke(3.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    ovalo(Cara, 60f, 79f, 4.6f, 4f)
+    ovalo(Cara, 58.800f, 79.300f, 4.8f, 3.8f)
 
     // Estrella de mar
     withTransform({
@@ -208,7 +206,14 @@ private fun DrawScope.cabezaDeLado(conGafas: Boolean) {
     }
 }
 
-private val brazo by trazo("M45.500,75.500Q46.500,82 51,82T58.500,79.500")
+private val brazoEnLaPlaya by trazo("M44.500,73Q48,86.500 59,80")
+
+/** Un brazo sin contorno, para que el hombro se funda con el cuerpo; solo lleva sombra por debajo. Va antes que la cabeza, que tapa el hombro. */
+private fun DrawScope.brazo(forma: Path, color: Color, sombra: Color) {
+    withTransform({ translate(0.2f, 0.8f) }) { drawPath(forma, sombra, alpha = 0.75f, style = Stroke(4.4f, cap = StrokeCap.Round)) }
+    drawPath(forma, color, style = Stroke(4.6f, cap = StrokeCap.Round))
+}
+
 private val pajilla by trazo("M60,73.500L58,68.500L53,70")
 private val velas by trazo("M81,50V57.500H76ZM82,48.500V57.500H87Z")
 private val casco by trazo("M75.500,58.200H88L86,60.500H77.500Z")
@@ -286,19 +291,21 @@ private fun DrawScope.cama() {
     rotate(24f, Offset(20f, 70f)) { drawRoundRect(Color(0xFFF4F6FF), Offset(14f, 58f), Size(12f, 24f), CornerRadius(5.5f)) }
 
     // Estrellita recostada, mirando el celular
-    drawLine(Color(0xFF6F96D6), Offset(35f, 74f), Offset(45f, 68f), 4.4f, StrokeCap.Round)
     rotate(38f, Offset(32f, 77f)) { ovalo(Pijama, 32f, 77f, 23f, 16f) }
+    drawPath(manta, Cobija)
+    drawPath(doblez, Color(0xFFA99FEA), style = Stroke(4f, cap = StrokeCap.Round))
+    for ((x, y) in listOf(38f to 84f, 50f to 80f, 58f to 70f, 62f to 83f, 71f to 80f)) {
+        withTransform({ translate(x, y) }) { drawPath(estrellita, Oro, alpha = 0.9f) }
+    }
+    drawLine(Color(0xFF7BA3E2), Offset(35f, 74.5f), Offset(44.5f, 70f), 6f, StrokeCap.Round) // el otro brazo, detrás
+    brazo(brazoEnLaCama, Pijama, Color(0xFF4F6FB0))
+    drawLine(Color(0xFFE3EDFF), Offset(42.6f, 71.4f), Offset(45.4f, 74.2f), 1.3f, StrokeCap.Round) // el puño de la manga
     withTransform({
         translate(24f, 62f)
         rotate(6f, Offset.Zero)
         scale(0.45f, 0.45f, Offset.Zero)
         translate(-50f, -63f)
     }) { cabezaDeLado(conGafas = false) }
-    drawPath(manta, Cobija)
-    drawPath(doblez, Color(0xFFA99FEA), style = Stroke(4f, cap = StrokeCap.Round))
-    for ((x, y) in listOf(38f to 84f, 50f to 80f, 58f to 70f, 62f to 83f, 71f to 80f)) {
-        withTransform({ translate(x, y) }) { drawPath(estrellita, Oro, alpha = 0.9f) }
-    }
     drawRoundRect(Mueble, Offset(4f, 87f), Size(72f, 4.6f), CornerRadius(1.5f))
     drawRoundRect(Mueble, Offset(74f, 72f), Size(5f, 20f), CornerRadius(2.4f))
     for (x in listOf(83f, 90f)) {
@@ -315,9 +322,7 @@ private fun DrawScope.cama() {
         drawRoundRect(Color(0xFF2A3050), Offset(44.8f, 58f), Size(4.4f, 14f), CornerRadius(1.2f))
         for (y in listOf(60.2f, 62.2f)) ovalo(Color(0xFF6C78A8), 47.3f, y, 1.2f)
     }
-    drawPath(manga, Color(0xFF5E86C8), style = Stroke(5f, cap = StrokeCap.Round))
-    drawPath(manga, Color(0xFF7FA8E8), style = Stroke(4f, cap = StrokeCap.Round))
-    ovalo(Color(0xFFF2CBA6), 45.8f, 70.5f, 4.4f, 4f)
+    ovalo(Color(0xFFF2CBA6), 46.3f, 70f, 4.4f, 4.2f)
 
     // Ventana con cortinas y el reloj de la mesita
     drawRoundRect(Color(0xFF47507E), Offset(69f, 16f), Size(26f, 26f), CornerRadius(1.5f))
@@ -336,4 +341,4 @@ private fun DrawScope.cama() {
     drawRect(desvanecer, Offset(0f, -200f), Size(100f, 325f), blendMode = BlendMode.DstIn)
 }
 
-private val manga by trazo("M31,75Q34,79.500 39,76T45,71.500")
+private val brazoEnLaCama by trazo("M28,71Q35.500,84.500 44.500,72.500")
