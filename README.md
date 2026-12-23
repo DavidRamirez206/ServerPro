@@ -27,6 +27,7 @@ También se conecta a servidores propios.
 
 - **Conexión integrada.** VPN por UDP Custom, SSH o WireGuard. El modo automático prueba UDP Custom y SSH, y usa el que funcione en cada red.
 - **Todo a la vista.** Gráfica en vivo de bajada y subida, y un registro que explica cada paso de la conexión.
+- **Aviso de vencimiento.** Notifica cuando a una cuenta le quedan menos de 12 horas y quita las que ya vencieron.
 - **Reconexión sola.** Se recupera de las caídas y de los cambios entre wifi y datos móviles.
 - **Selección automática del servidor.** Consulta los días disponibles en cada apertura y elige el que más dura; si hay empate, el más rápido desde el teléfono.
 - **Formulario preparado.** Genera usuario y contraseña al azar, traduce la página y deja a la vista solo lo necesario.
@@ -136,12 +137,16 @@ La carpeta `mock/` contiene un servidor local con páginas de prueba, y `scripts
 
 ## Publicación
 
-GitHub Actions ejecuta las pruebas y el análisis en cada cambio. Al subir una etiqueta, también compila, firma y publica el APK:
+GitHub Actions ejecuta las pruebas y el análisis en cada cambio. Al llegar a `main`, lee los
+[commits convencionales](https://www.conventionalcommits.org/es/v1.0.0/) desde la última versión y, si alguno lo pide,
+compila, firma y publica el APK:
 
-```bash
-git tag v1.0.1
-git push origin v1.0.1
-```
+| Commit | Versión | Ejemplo |
+|---|---|---|
+| `feat!:` o `BREAKING CHANGE:` | Mayor | 1.1.0 → 2.0.0 |
+| `feat:` | Menor | 1.1.0 → 1.2.0 |
+| `fix:` o `perf:` | Parche | 1.1.0 → 1.1.1 |
+| Cualquier otro | No publica | |
 
 Requiere los secretos `KEYSTORE_BASE64` (almacén PKCS12 con el alias `serverpro`) y `KEYSTORE_PASSWORD`.
 Todas las versiones deben firmarse con la misma clave para que puedan actualizarse.

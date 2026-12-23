@@ -1,10 +1,9 @@
 name: Android
 
-# Cada cambio en main se prueba. Una etiqueta como v1.2.3, además, publica el APK firmado en Releases.
+# Cada cambio se prueba. En main, además, los commits convencionales deciden si se publica una versión nueva y cuál.
 on:
   push:
     branches: [main]
-    tags: ["v*.*.*"]
   pull_request:
 
 permissions:
@@ -12,7 +11,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   probar:
@@ -34,13 +33,32 @@ jobs:
           name: informes
           path: app/build/reports/
 
-  publicar:
-    if: startsWith(github.ref, 'refs/tags/v')
+  version:
+    if: github.event_name == 'push'
     needs: probar
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      nueva: ${{ steps.calcular.outputs.nueva }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # hacen falta las etiquetas y los commits desde la última
+      - id: calcular
+        run: |
+          nueva=$(scripts/siguiente-version.sh)
+          echo "nueva=$nueva" >> "$GITHUB_OUTPUT"
+          if [ -n "$nueva" ]; then echo "Se publica la versión $nueva"; else echo "Ningún commit pide una versión nueva"; fi >> "$GITHUB_STEP_SUMMARY"
+
+  publicar:
+    if: needs.version.outputs.nueva != ''
+    needs: version
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
+    env:
+      VERSION_NAME: ${{ needs.version.outputs.nueva }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,18 +80,16 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
         # Sin caché de configuración: guardaría la contraseña de la clave en disco.
-        run: |
-          export VERSION_NAME="${GITHUB_REF_NAME#v}"
-          ./gradlew assembleRelease --no-configuration-cache --stacktrace
+        run: ./gradlew assembleRelease --no-configuration-cache --stacktrace
       - name: Comprobar la firma y publicar
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          apk="ServerPro-${GITHUB_REF_NAME#v}.apk"
+          apk="ServerPro-$VERSION_NAME.apk"
           mv app/build/outputs/apk/release/app-release.apk "$apk"
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify "$apk"
           sha256sum "$apk" > "$apk.sha256"
-          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --verify-tag --generate-notes --title "ServerPro ${GITHUB_REF_NAME#v}"
+          gh release create "v$VERSION_NAME" "$apk" "$apk.sha256" --target "$GITHUB_SHA" --generate-notes --title "ServerPro $VERSION_NAME"
       - name: Borrar la clave
         if: always()
         run: rm -f "$RUNNER_TEMP/clave.p12"
