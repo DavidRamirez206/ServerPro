@@ -29,18 +29,18 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 // Los colores del mono aullador rojo: pelaje cobrizo y dorado. La cara es clara para que se vea más tierna.
-private val Pelo = Color(0xFFC24A20)
-private val PeloOscuro = Color(0xFF8E3014)
-private val Dorado = Color(0xFFF2AC42)
-private val Cara = Color(0xFFFFD9B3)
+internal val Pelo = Color(0xFFC24A20)
+internal val PeloOscuro = Color(0xFF8E3014)
+internal val Dorado = Color(0xFFF2AC42)
+internal val Cara = Color(0xFFFFD9B3)
 private val Hocico = Color(0xFFFFEBD6)
-private val Tinta = Color(0xFF2E150D)
+internal val Tinta = Color(0xFF2E150D)
 private val Rubor = Color(0xFFFF9C8A)
 private val Lengua = Color(0xFFFF8A98)
 private val Rosa = Color(0xFFFF7FB5)
-private val Oro = Color(0xFFFFD95A)
+internal val Oro = Color(0xFFFFD95A)
 
-private fun trazo(datos: String) = lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(datos).toPath() }
+internal fun trazo(datos: String) = lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(datos).toPath() }
 
 private val cola by trazo("M61,110C83,116 96,99 90,84C86,75 75,77 76,85C77,90 83,89 83,85")
 private val copete by trazo("M42,43Q41,35 47,33Q46,36 48,38Q49,32 55,32Q53,35 54,38Q57,35 60,37Q58,42 54,44Z")
@@ -112,7 +112,7 @@ fun faltaParaAterrizar(transcurrido: Long): Long {
     return if (transcurrido <= dos) dos - transcurrido.coerceAtLeast(0) else (SALTO_MS - transcurrido % SALTO_MS) % SALTO_MS
 }
 
-private enum class Ojos { Abiertos, Cerrados, Felices }
+internal enum class Ojos { Abiertos, Cerrados, Felices }
 
 /**
  * Estrellita, una monita aulladora roja que salta sin parar.
@@ -186,7 +186,7 @@ private fun DrawScope.brillos(altura: Float, desde: Int) {
     }
 }
 
-private fun DrawScope.ovalo(color: Color, x: Float, y: Float, ancho: Float, alto: Float = ancho) =
+internal fun DrawScope.ovalo(color: Color, x: Float, y: Float, ancho: Float, alto: Float = ancho) =
     drawOval(color, Offset(x - ancho / 2, y - alto / 2), Size(ancho, alto))
 
 private fun DrawScope.monita(altura: Float, impulso: Float, lado: Int, ojos: Ojos) {
@@ -212,7 +212,7 @@ private fun DrawScope.monita(altura: Float, impulso: Float, lado: Int, ojos: Ojo
     }) { cabeza(altura, impulso, ojos) }
 }
 
-private fun DrawScope.cabeza(altura: Float, impulso: Float, ojos: Ojos) {
+internal fun DrawScope.cabeza(altura: Float, impulso: Float, ojos: Ojos) {
     for (l in LADOS) {
         ovalo(PeloOscuro, 50 + l * 24.5f, 63f + 1.5f * impulso, 18f)
         ovalo(Cara, 50 + l * 24.5f, 63f + 1.5f * impulso, 10f)

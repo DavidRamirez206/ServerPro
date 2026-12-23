@@ -153,7 +153,11 @@ internal fun Principal(
                 }
             }
             HorizontalPager(paginas, Modifier.weight(1f), beyondViewportPageCount = 1) { pagina ->
-                if (pagina == 1) Registros(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 16.dp)) else {
+                if (pagina == 1) Registros(Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 16.dp)) else Box(Modifier.fillMaxSize()) {
+                    val visible = trasElSalto(estado)
+                    androidx.compose.animation.AnimatedVisibility(visible is EstadoVpn.Conectada, enter = fadeIn(tween(500)), exit = fadeOut(tween(200))) {
+                        Escena(Modifier.fillMaxSize())
+                    }
                     Column(
                         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -161,7 +165,7 @@ internal fun Principal(
                         val trafico by Vpn.trafico.collectAsState()
                         GraficaDeTrafico(if (estado is EstadoVpn.Conectada) trafico else null)
                         AnimatedContent(
-                            trasElSalto(estado), contentKey = { it::class }, label = "estado",
+                            visible, contentKey = { it::class }, label = "estado",
                             transitionSpec = {
                                 (fadeIn(tween(280, 80)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = 380f), 0.92f)) togetherWith fadeOut(tween(200)) using SizeTransform(clip = false)
                             },
