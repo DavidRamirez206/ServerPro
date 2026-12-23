@@ -82,6 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -89,7 +90,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -405,10 +406,10 @@ internal fun GraficaDeTrafico(trafico: Trafico?) {
     val quieta = muestras.all { it.bajada == 0f && it.subida == 0f }
     val avance = remember(trafico) { mutableFloatStateOf(if (quieta) 1f else 0f) }
     LaunchedEffect(avance) {
-        // Avanza unos 15 píxeles por segundo: 30 pasos se ven igual que 90 y gastan mucha menos batería.
+        // Avanza unos 15 píxeles por segundo: 20 pasos se ven igual que 90 y gastan mucha menos batería.
         val inicio = SystemClock.uptimeMillis()
         while (avance.floatValue < 1f) {
-            delay(33)
+            delay(50)
             avance.floatValue = ((SystemClock.uptimeMillis() - inicio) / 1000f).coerceAtMost(1f)
         }
     }
@@ -422,8 +423,13 @@ internal fun GraficaDeTrafico(trafico: Trafico?) {
             color = colores.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
         )
         Spacer(
-            Modifier.fillMaxWidth().padding(top = 2.dp).height(120.dp).drawWithCache {
-                // Las curvas se calculan solo cuando cambian los datos o la escala; en cada cuadro solo se deslizan.
+            Modifier.fillMaxWidth().padding(top = 2.dp).height(120.dp).drawWithContent {
+                for (i in 0..2) drawLine(colores.outlineVariant, Offset(0f, size.height * i / 2), Offset(size.width, size.height * i / 2), 1.dp.toPx())
+                clipRect(top = -4.dp.toPx(), bottom = size.height + 4.dp.toPx()) { this@drawWithContent.drawContent() }
+            }.graphicsLayer {
+                // Lo más reciente entra por la derecha. Mover la capa no vuelve a dibujar las curvas.
+                translationX = size.width / (Trafico.SEGUNDOS - 2) * (1 - avance.floatValue)
+            }.drawWithCache {
                 val paso = size.width / (Trafico.SEGUNDOS - 2)
                 fun x(i: Int) = size.width - paso * (muestras.lastIndex - i)
                 fun curva(valor: (Muestra) -> Float) = Path().apply {
@@ -440,14 +446,9 @@ internal fun GraficaDeTrafico(trafico: Trafico?) {
                 }
                 val trazo = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 onDrawBehind {
-                    for (i in 0..2) drawLine(colores.outlineVariant, Offset(0f, size.height * i / 2), Offset(size.width, size.height * i / 2), 1.dp.toPx())
-                    clipRect(top = -4.dp.toPx(), bottom = size.height + 4.dp.toPx()) {
-                        translate(left = paso * (1 - avance.floatValue)) { // lo más reciente entra por la derecha
-                            drawPath(relleno, bajada, alpha = 0.12f)
-                            drawPath(lineaSubida, subida, style = trazo)
-                            drawPath(lineaBajada, bajada, style = trazo)
-                        }
-                    }
+                    drawPath(relleno, bajada, alpha = 0.12f)
+                    drawPath(lineaSubida, subida, style = trazo)
+                    drawPath(lineaBajada, bajada, style = trazo)
                 }
             },
         )

@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
@@ -40,8 +41,8 @@ internal fun Escena(modifier: Modifier = Modifier) {
             noche = esDeNoche()
         }
     }
-    // En su propia capa: que la gráfica se mueva no obliga a dibujar la escena otra vez.
-    Spacer(modifier.graphicsLayer().drawBehind { escena(noche) })
+    // Se guarda como imagen: que la gráfica se mueva no obliga a dibujar la escena otra vez.
+    Spacer(modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawBehind { escena(noche) })
 }
 
 /**
@@ -70,13 +71,17 @@ private val tronco by trazo("M9,92C12,76 10,60 16,42L19,43C14.500,60 17,76 16,92
 private val hoja by trazo("M0,0C5,-7 14,-7 21,3C14,-1 6,0 0,0Z")
 private val copa by trazo("M26,52C27,35 43,29 54,30.500C67,32 77,41 76,56Q71,51.500 66,54.700Q60,50 53,53.500Q46,49.300 39.500,52.700Q32,48.500 26,52Z")
 private val franjas by trazo("M54,30.500C44,33 39,42 39.500,52.700Q46,49.300 53,53.500C52,44 52,36 54,30.500ZM54,30.500C62,34 66,43 66,54.700Q71,51.500 76,56C76,44 68,32 54,30.500Z")
-private val gafa by trazo("M34,58H48Q49,58 48.700,60Q48,68.500 41,68.500Q34.500,68.500 33.300,60Q33,58 34,58ZM52,58H66Q67,58 66.700,60Q65.500,68.500 59,68.500Q52,68.500 51.300,60Q51,58 52,58Z")
+private val gafas by trazo(
+    "M48,57.500H62Q63.500,57.500 63.200,60Q62,69 55.500,69Q48.500,69 47.300,60Q47,57.500 48,57.500Z" +
+        "M66.500,57.500H75.500Q77,57.500 76.700,60Q75.500,68.300 71.300,68.300Q67.200,68.300 66.200,60Q65.800,57.500 66.500,57.500Z",
+)
+private val sonrisa by trazo("M59.500,75.500Q65.500,81 72.500,76")
 
 private fun DrawScope.playa() {
     drawRect(cielo, Offset(0f, -5f), Size(100f, 64f))
     drawCircle(resplandor, 17f, Offset(84f, 24f))
     drawCircle(Color(0xFFFFD84F), 7f, Offset(84f, 24f))
-    for ((x, y, escala) in listOf(Triple(38f, 21f, 1f), Triple(92f, 41f, 0.7f))) {
+    for ((x, y, escala) in listOf(Triple(25f, 19f, 0.9f), Triple(92f, 41f, 0.7f))) {
         for ((dx, dy, d) in listOf(Triple(-5f, 0.8f, 5f), Triple(0f, -0.8f, 8f), Triple(5.5f, 0.6f, 5.6f))) {
             ovalo(Color.White.copy(alpha = 0.8f), x + dx * escala, y + dy * escala, d * 1.35f * escala, d * 0.75f * escala)
         }
@@ -106,12 +111,18 @@ private fun DrawScope.playa() {
     }
     for ((x, y) in listOf(15.6f to 44f, 19.4f to 44.4f)) ovalo(Color(0xFF6B4222), x, y, 3.6f)
 
-    // Sombrilla y su sombra
-    ovalo(Color(0x33835A20), 56f, 93f, 62f, 7f)
-    drawLine(Crema, Offset(54.5f, 32f), Offset(66f, 91f), 1.5f, StrokeCap.Round)
-    drawPath(copa, Coral)
-    drawPath(franjas, Crema)
-    drawCircle(Coral, 1.3f, Offset(54f, 29.8f))
+    // Sombrilla, bien por encima de ella, y su sombra
+    ovalo(Color(0x47835A20), 54f, 92.5f, 78f, 10f)
+    drawLine(Crema, Offset(54.5f, 26f), Offset(64f, 91f), 1.6f, StrokeCap.Round)
+    withTransform({
+        translate(1f, -10f)
+        scale(1.16f, 1.05f, Offset(51f, 52f))
+    }) {
+        rotate(4f, Offset(51f, 53.5f)) { ovalo(Color(0xFFC94F45), 51f, 53f, 49f, 6f) }
+        drawPath(copa, Coral)
+        drawPath(franjas, Crema)
+        drawCircle(Coral, 1.3f, Offset(54f, 29.8f))
+    }
 
     // Silla
     for ((desde, hasta) in listOf(Offset(47f, 86f) to Offset(43f, 94f), Offset(76f, 86f) to Offset(80f, 94f), Offset(35f, 70f) to Offset(40f, 94f))) {
@@ -133,15 +144,10 @@ private fun DrawScope.playa() {
     }
     withTransform({
         translate(43f, 65f)
-        rotate(-8f, Offset.Zero)
+        rotate(-12f, Offset.Zero)
         scale(0.46f, 0.46f, Offset.Zero)
         translate(-50f, -63f)
-    }) {
-        cabeza(0f, 0f, Ojos.Cerrados)
-        drawLine(Tinta, Offset(27f, 59.5f), Offset(73f, 59.5f), 2f, StrokeCap.Round)
-        drawPath(gafa, Tinta)
-        for (x in listOf(38f, 56f)) drawLine(Color.White.copy(alpha = 0.7f), Offset(x + 3.5f, 60.5f), Offset(x, 65f), 1.6f, StrokeCap.Round)
-    }
+    }) { cabezaDeLado() }
     drawLine(Color(0xFFFFE066), Offset(63f, 69.5f), Offset(65.5f, 62.500f), 0.8f, StrokeCap.Round)
     ovalo(Color(0xFF7B4B27), 62f, 72f, 7.6f, 7f)
     ovalo(Color.White, 62f, 69.6f, 6f, 2.2f)
@@ -153,6 +159,31 @@ private fun DrawScope.playa() {
         translate(89f, 90f)
         rotate(18f, Offset.Zero)
     }) { drawPath(estrellaDeMar, Coral) }
+}
+
+/** La cabeza girada hacia el mar, con gafas de sol. Usa las mismas medidas que [cabeza], que mira de frente. */
+private fun DrawScope.cabezaDeLado() {
+    ovalo(PeloOscuro, 73f, 59f, 11f, 16f) // la oreja del otro lado apenas asoma
+    ovalo(Pelo, 50f, 63f, 51f, 49f)
+    withTransform({ translate(10f, 0.5f) }) { drawPath(copete, Dorado) }
+    ovalo(Cara, 56f, 62f, 21f, 23f)
+    ovalo(Cara, 69.5f, 62f, 13f, 21f)
+    ovalo(Cara, 62f, 72.5f, 31f, 22f)
+    ovalo(Hocico, 67f, 74f, 22f, 16f)
+    ovalo(Rubor, 52f, 73f, 7f, 4.6f)
+    ovalo(Tinta, 72f, 70.5f, 4.2f, 2.9f)
+    drawPath(sonrisa, Tinta, style = Stroke(1.8f, cap = StrokeCap.Round))
+    // La patilla va del lente a la oreja.
+    drawLine(Tinta, Offset(49f, 59.3f), Offset(32f, 61f), 2f, StrokeCap.Round)
+    drawLine(Tinta, Offset(62f, 59.3f), Offset(68f, 59.3f), 2f, StrokeCap.Round)
+    drawPath(gafas, Tinta)
+    for ((x, d) in listOf(51f to 4f, 68.5f to 2.8f)) drawLine(Color.White.copy(alpha = 0.7f), Offset(x + d, 60.3f), Offset(x, 65.3f), 1.7f, StrokeCap.Round)
+    ovalo(PeloOscuro, 29f, 65f, 18f)
+    ovalo(Cara, 29.5f, 65f, 10.5f)
+    withTransform({ translate(-25f, 4f) }) {
+        drawPath(lazo, Rosa)
+        drawPath(estrellaDelLazo, Oro)
+    }
 }
 
 private val velas by trazo("M81,50V57.500H76ZM82,48.500V57.500H87Z")

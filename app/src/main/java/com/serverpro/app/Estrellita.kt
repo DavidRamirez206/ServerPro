@@ -33,20 +33,20 @@ internal val Pelo = Color(0xFFC24A20)
 internal val PeloOscuro = Color(0xFF8E3014)
 internal val Dorado = Color(0xFFF2AC42)
 internal val Cara = Color(0xFFFFD9B3)
-private val Hocico = Color(0xFFFFEBD6)
+internal val Hocico = Color(0xFFFFEBD6)
 internal val Tinta = Color(0xFF2E150D)
-private val Rubor = Color(0xFFFF9C8A)
+internal val Rubor = Color(0xFFFF9C8A)
 private val Lengua = Color(0xFFFF8A98)
-private val Rosa = Color(0xFFFF7FB5)
+internal val Rosa = Color(0xFFFF7FB5)
 internal val Oro = Color(0xFFFFD95A)
 
 internal fun trazo(datos: String) = lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(datos).toPath() }
 
 private val cola by trazo("M61,110C83,116 96,99 90,84C86,75 75,77 76,85C77,90 83,89 83,85")
-private val copete by trazo("M42,43Q41,35 47,33Q46,36 48,38Q49,32 55,32Q53,35 54,38Q57,35 60,37Q58,42 54,44Z")
+internal val copete by trazo("M42,43Q41,35 47,33Q46,36 48,38Q49,32 55,32Q53,35 54,38Q57,35 60,37Q58,42 54,44Z")
 private val bocaCerrada by trazo("M45,73.5Q47.5,77 50,74Q52.5,77 55,73.5")
-private val lazo by trazo("M66,41L55,34.5Q52,41 55,47.5ZM66,41L77,34.5Q80,41 77,47.5Z")
-private val estrellaDelLazo by lazy(LazyThreadSafetyMode.NONE) { estrella(Offset(66f, 41f), 6.4f) }
+internal val lazo by trazo("M66,41L55,34.5Q52,41 55,47.5ZM66,41L77,34.5Q80,41 77,47.5Z")
+internal val estrellaDelLazo by lazy(LazyThreadSafetyMode.NONE) { estrella(Offset(66f, 41f), 6.4f) }
 private val brillo by lazy(LazyThreadSafetyMode.NONE) { estrella(Offset.Zero, 4f) }
 private val LADOS = listOf(-1, 1)
 

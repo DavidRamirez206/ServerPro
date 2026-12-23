@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.tooling.preview.Preview
 import com.serverpro.app.vpn.Muestra
 import com.serverpro.app.vpn.Trafico
@@ -52,3 +53,8 @@ fun VistaEditar() = Tema { EditarConexion(com.serverpro.app.vpn.Servidor(), {}) 
 @Preview
 @Composable
 fun VistaSinConexion() = Tema { Surface(Modifier.fillMaxSize()) { SinConexion({ false }, {}, {}) } }
+
+/** La escena de la noche, para verla a cualquier hora. */
+@Preview
+@Composable
+fun VistaNoche() = Tema { Surface(Modifier.fillMaxSize()) { androidx.compose.foundation.layout.Spacer(Modifier.fillMaxSize().drawBehind { escena(noche = true) }) } }
