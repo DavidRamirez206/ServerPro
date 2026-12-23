@@ -1,5 +1,7 @@
 package com.serverpro.app
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.ColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -26,6 +28,10 @@ private val Claro = lightColorScheme(
     surface = Color(0xFFF5F8FC), onSurface = Color(0xFF14202B), onSurfaceVariant = Color(0xFF50606F),
     surfaceContainer = Color.White, outline = Color(0xFF75879A), outlineVariant = Color(0xFFD3DEE9),
 )
+
+/** Ámbar para lo que está por vencer: se lee sobre las tarjetas en los dos temas. */
+val ColorScheme.aviso get() = if (surface.luminance() < 0.5f) Color(0xFFFFB95C) else Color(0xFF8A5000)
+val ColorScheme.fondoDeAviso get() = if (surface.luminance() < 0.5f) Color(0xFF33240F) else Color(0xFFFFF0D9)
 
 enum class ModoDeTema(val nombre: String) { Automatico("Auto"), Claro("Claro"), Oscuro("Oscuro") }
 

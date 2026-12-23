@@ -1,5 +1,6 @@
 package com.serverpro.app
 
+import androidx.compose.material3.Icon
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -88,10 +89,13 @@ fun recordarConectar(): (Servidor) -> Unit {
 
 /** Tarjeta con el estado de la VPN; no ocupa espacio si no hay nada que contar. */
 @Composable
-internal fun EstadoConexion(e: EstadoVpn, modifier: Modifier = Modifier, alReintentar: () -> Unit, alVerRegistros: () -> Unit) {
+internal fun EstadoConexion(
+    e: EstadoVpn, ahora: Instant, modifier: Modifier = Modifier, alReintentar: () -> Unit, alVerRegistros: () -> Unit, alCrearCuenta: () -> Unit,
+) {
     val contexto = LocalContext.current
     if (e == EstadoVpn.Desconectada) return
-    Tarjeta(modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+    val porVencer = e is EstadoVpn.Conectada && e.servidor.porVencer(ahora)
+    Tarjeta(modifier.semantics { liveRegion = LiveRegionMode.Polite }, porVencer) {
         when (e) {
             is EstadoVpn.Conectando -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
@@ -102,7 +106,7 @@ internal fun EstadoConexion(e: EstadoVpn, modifier: Modifier = Modifier, alReint
                 Latido()
                 Titulos("Conectado", detalle(e.servidor), Modifier.weight(1f).padding(horizontal = 12.dp), MaterialTheme.colorScheme.tertiary)
                 FilledTonalButton(onClick = { Vpn.desconectar(contexto) }) { Text("Desconectar") }
-            }
+            }.also { if (porVencer) AvisoPorVencer(e.servidor, ahora, alCrearCuenta) }
             is EstadoVpn.Fallo -> {
                 Titulos("No se conectó", e.motivo, color = MaterialTheme.colorScheme.error)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -164,6 +168,15 @@ internal fun Titulos(titulo: String, detalle: String, modifier: Modifier = Modif
     }
 }
 
+/** Dice cuánto le queda a la cuenta y ofrece crear otra. */
+@Composable
+internal fun AvisoPorVencer(s: Servidor, ahora: Instant, alCrearCuenta: () -> Unit) = Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val color = MaterialTheme.colorScheme.aviso
+    Icon(Iconos.Reloj, null, tint = color)
+    Text("Vence en ${s.vence?.let { cuantoFalta(it, ahora) }}", Modifier.weight(1f).padding(start = 12.dp), color, style = MaterialTheme.typography.titleSmall)
+    TextButton(alCrearCuenta) { Text("Crear otra", color = color) }
+}
+
 @Composable
 internal fun ConfirmarBorrado(s: Servidor, alBorrar: (Servidor) -> Unit, alCerrar: () -> Unit) = AlertDialog(
     onDismissRequest = alCerrar,
@@ -191,8 +204,8 @@ internal fun MisServidores(servidores: List<Servidor>, alElegir: (Servidor) -> U
                 )
             }
             servidores.forEach { s ->
-                Tarjeta(Modifier) {
-                    val vence = s.vence?.let { " · vence en ${enDias(diasHasta(it))}" }.orEmpty()
+                Tarjeta(Modifier, s.porVencer()) {
+                    val vence = s.vence?.let { " · vence en ${cuantoFalta(it)}" }.orEmpty()
                     Titulos(s.titulo, s.protocolo.nombre + vence)
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { porBorrar = s }) { Text("Borrar") }
@@ -223,6 +236,3 @@ fun Conexion.aServidor(sitio: Sitio): Servidor {
         puertoUdpgw = sitio.puertoUdpgw, vence = vence,
     )
 }
-
-/** Quita las cuentas que ya vencieron. */
-fun List<Servidor>.vigentes(ahora: Instant = Instant.now()) = filter { it.vence?.isAfter(ahora) != false }

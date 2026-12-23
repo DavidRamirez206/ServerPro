@@ -121,7 +121,7 @@ fun Aplicacion(modelo: Modelo) {
                 Box(if (p == Pantalla.Inicio) Modifier.fillMaxSize() else Modifier.fillMaxSize().safeDrawingPadding()) { when (p) {
                     Pantalla.Inicio -> Principal(
                         modelo.actual, conectar, modelo::usarServidor, modelo::borrarServidor, modelo::verCrearCuenta, modelo::verServidores,
-                            modelo.tema, modelo::cambiarTema,
+                            modelo.tema, modelo::cambiarTema, modelo.vencio, modelo::quitarVencidas,
                     )
                     Pantalla.SinConexion -> SinConexion(modelo::probarInternet, modelo::verCrearCuenta, modelo::volverAlInicio)
                     Pantalla.CrearCuenta -> CrearCuenta(modelo.paises, modelo.dias, modelo.hayAutomatico, modelo.buscando, modelo::crearConexion, modelo::volverAlInicio)
@@ -432,11 +432,12 @@ internal fun Resultado(conexion: Conexion, sitio: Sitio, alVolver: () -> Unit, a
 }
 
 @Composable
-internal fun Tarjeta(modifier: Modifier, contenido: @Composable ColumnScope.() -> Unit) {
+internal fun Tarjeta(modifier: Modifier, aviso: Boolean = false, contenido: @Composable ColumnScope.() -> Unit) {
+    val colores = MaterialTheme.colorScheme
     val forma = RoundedCornerShape(18.dp)
     Column(
-        modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, forma)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, forma).padding(16.dp),
+        modifier.fillMaxWidth().background(if (aviso) colores.fondoDeAviso else colores.surfaceContainer, forma)
+            .border(1.dp, if (aviso) colores.aviso else colores.outlineVariant, forma).padding(16.dp),
         content = contenido,
     )
 }

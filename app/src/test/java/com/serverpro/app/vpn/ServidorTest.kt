@@ -1,5 +1,11 @@
 package com.serverpro.app.vpn
 
+import org.junit.Assert.assertFalse
+import com.serverpro.app.vencido
+import com.serverpro.app.proximoAviso
+import com.serverpro.app.porVencer
+import com.serverpro.app.cuenta
+import com.serverpro.app.cuantoFalta
 import com.serverpro.app.topeDeEscala
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -52,5 +58,22 @@ class ServidorTest {
         assertEquals(1900, com.serverpro.app.faltaParaAterrizar(0))
         assertEquals(1200, com.serverpro.app.faltaParaAterrizar(700))
         for (t in listOf(1900L, 2000L, 2849L, 5000L)) assertEquals(0, (t + com.serverpro.app.faltaParaAterrizar(t)) % 950)
+    }
+
+    @Test fun `avisa cuando faltan menos de 12 horas, una vez por cuenta`() {
+        val ahora = java.time.Instant.parse("2026-12-23T12:00:00Z")
+        fun con(horas: Double, usuario: String = "ana") = Servidor(host = "a.com", usuario = usuario, vence = ahora.plusSeconds((horas * 3600).toLong()))
+        assertFalse(con(12.0).porVencer(ahora))
+        assertTrue(con(11.99).porVencer(ahora))
+        assertTrue(con(0.01).porVencer(ahora))
+        assertFalse(con(0.0).porVencer(ahora))
+        assertTrue(con(0.0).vencido(ahora))
+        assertFalse(Servidor().vencido(ahora) || Servidor().porVencer(ahora))
+        assertEquals(listOf("7 días", "1 día", "12 horas", "1 hora", "30 minutos", "1 minuto"), listOf(167.99, 24.0, 11.99, 1.0, 0.5, 0.001).map { cuantoFalta(con(it).vence!!, ahora) })
+
+        val lista = listOf(con(50.0, "luis"), con(20.0), con(20.0).copy(protocolo = Protocolo.SSH), con(-1.0, "eva"), Servidor())
+        assertEquals(ahora.plusSeconds(8 * 3600), proximoAviso(lista, emptySet(), ahora))
+        assertEquals(ahora.plusSeconds(38 * 3600), proximoAviso(lista, setOf(con(20.0).cuenta), ahora))
+        assertEquals(null, proximoAviso(listOf(con(-1.0), Servidor()), emptySet(), ahora))
     }
 }

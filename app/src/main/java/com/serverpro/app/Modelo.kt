@@ -130,6 +130,21 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
     var actual by mutableStateOf(almacen.ultimo?.takeIf { it.problema() == null })
         private set
 
+    /** La cuenta del inicio se quitó porque venció. */
+    var vencio by mutableStateOf(false)
+        private set
+
+    /** Borra las cuentas que ya no sirven, también la del inicio. */
+    fun quitarVencidas() {
+        almacen.servidores.filter { it.vencido() }.forEach { almacen.borrar(it.id) }
+        if (actual?.vencido() == true) {
+            almacen.ultimo = null
+            actual = null
+            vencio = true
+        }
+        servidores = almacen.servidores
+    }
+
     /** Guarda [s] y la deja elegida. Antes hay que comprobar que no tenga ningún [Servidor.problema]. */
     fun usarServidor(s: Servidor) {
         // El mismo servidor con el mismo usuario no se repite en la lista.
@@ -138,6 +153,8 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
         almacen.guardar(guardado)
         almacen.ultimo = guardado
         actual = guardado
+        vencio = false
+        revisarVencimientos()
         pantalla = Pantalla.Inicio
     }
 
@@ -197,8 +214,7 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
     }
 
     fun verServidores() {
-        almacen.servidores.let { todos -> (todos - todos.vigentes().toSet()).forEach { almacen.borrar(it.id) } }
-        servidores = almacen.servidores
+        quitarVencidas()
         pantalla = Pantalla.Servidores
     }
 
@@ -209,6 +225,11 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
             actual = null
         }
         servidores = almacen.servidores
+        revisarVencimientos()
+    }
+
+    private fun revisarVencimientos() {
+        viewModelScope.launch(Dispatchers.IO) { Vencimientos.revisar(getApplication()) }
     }
 
     private val lineasVistas = HashSet<String>()
@@ -246,6 +267,8 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
 
     /** Vuelve a consultar los días y la velocidad; se llama cada vez que se va a crear una cuenta. */
     fun actualizar() {
+        quitarVencidas()
+        revisarVencimientos()
         if (pantalla == Pantalla.CrearCuenta && medicion.isCompleted) medicion = medir()
     }
 }

@@ -1,5 +1,7 @@
 package com.serverpro.app
 
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.Instant
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.safeDrawing
@@ -132,6 +134,7 @@ import kotlinx.coroutines.launch
 internal fun Principal(
     servidor: Servidor?, alConectar: (Servidor) -> Unit, alGuardar: (Servidor) -> Unit, alBorrar: (Servidor) -> Unit,
     alCrearCuenta: () -> Unit, alVerServidores: () -> Unit, tema: ModoDeTema, alCambiarTema: (ModoDeTema) -> Unit,
+    vencio: Boolean, alPasarElTiempo: () -> Unit,
 ) {
     val menu = rememberDrawerState(DrawerValue.Closed)
     val alcance = rememberCoroutineScope()
@@ -140,6 +143,18 @@ internal fun Principal(
     var editando by remember { mutableStateOf<Servidor?>(null) }
     var porBorrar by remember { mutableStateOf<Servidor?>(null) }
     val estado by Vpn.estado.collectAsState()
+    var ahora by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            ahora = Instant.now()
+            alPasarElTiempo()
+        }
+    }
+    LifecycleResumeEffect(Unit) {
+        ahora = Instant.now()
+        onPauseOrDispose {}
+    }
     BackHandler(menu.isOpen) { alcance.launch { menu.close() } }
     editando?.let { EditarConexion(it, { s -> editando = null; alGuardar(s) }) { editando = null } }
     porBorrar?.let { ConfirmarBorrado(it, alBorrar) { porBorrar = null } }
@@ -181,11 +196,11 @@ internal fun Principal(
                             },
                         ) { e ->
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                EstadoConexion(e, alReintentar = { servidor?.let(alConectar) }, alVerRegistros = { irA(1) })
+                                EstadoConexion(e, ahora, alReintentar = { servidor?.let(alConectar) }, alVerRegistros = { irA(1) }, alCrearCuenta = alCrearCuenta)
                                 when (e) {
                                     is EstadoVpn.Conectando -> EstrellitaSaltando(Modifier.align(Alignment.CenterHorizontally))
                                     is EstadoVpn.Conectada -> Unit
-                                    else -> Eleccion(servidor, alConectar, { editando = it }, { porBorrar = it }, alCrearCuenta)
+                                    else -> Eleccion(servidor, vencio, ahora, alConectar, { editando = it }, { porBorrar = it }, alCrearCuenta)
                                 }
                             }
                         }
@@ -215,24 +230,26 @@ private fun trasElSalto(estado: EstadoVpn): EstadoVpn {
 /** La conexión elegida, lista para conectar, o la invitación a crear una. */
 @Composable
 private fun Eleccion(
-    servidor: Servidor?, alConectar: (Servidor) -> Unit, alEditar: (Servidor) -> Unit, alBorrar: (Servidor) -> Unit, alCrearCuenta: () -> Unit,
+    servidor: Servidor?, vencio: Boolean, ahora: Instant, alConectar: (Servidor) -> Unit, alEditar: (Servidor) -> Unit, alBorrar: (Servidor) -> Unit, alCrearCuenta: () -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     if (servidor == null) {
         Text(
-            "Para empezar necesitas una cuenta. Es gratis y se crea en un momento.",
+            if (vencio) "Tu cuenta venció. Crea otra gratis en un momento." else "Para empezar necesitas una cuenta. Es gratis y se crea en un momento.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge,
         )
         BotonGrande("Crear cuenta gratis", alTocar = alCrearCuenta)
         TextButton({ alEditar(Servidor()) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ya tengo una cuenta o un servidor") }
     } else {
-        Tarjeta(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Cambiar") { alEditar(servidor) }) {
+        val porVencer = servidor.porVencer(ahora)
+        Tarjeta(Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClickLabel = "Cambiar") { alEditar(servidor) }, porVencer) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(servidor.protocolo.icono, null, tint = MaterialTheme.colorScheme.primary)
-                val vence = servidor.vence?.let { " · vence en ${enDias(diasHasta(it))}" }.orEmpty()
+                val vence = servidor.vence?.takeIf { !porVencer }?.let { " · vence en ${cuantoFalta(it, ahora)}" }.orEmpty()
                 Titulos(servidor.titulo, servidor.protocolo.nombre + vence, Modifier.weight(1f).padding(horizontal = 16.dp))
                 IconButton({ alEditar(servidor) }) { Icon(Iconos.Editar, "Cambiar la conexión") }
                 IconButton({ alBorrar(servidor) }) { Icon(Iconos.Borrar, "Borrar la conexión") }
             }
+            if (porVencer) AvisoPorVencer(servidor, ahora, alCrearCuenta)
         }
         BotonGrande("Conectar") { alConectar(servidor) }
     }
@@ -297,13 +314,18 @@ internal fun EditarConexion(original: Servidor, alGuardar: (Servidor) -> Unit, a
         if (uri != null) leerTexto(contexto, uri)?.let { cambiar(s.copy(wireguard = it)) } ?: run { error = "No se pudo leer ese archivo." }
     }
     Dialog(alCerrar, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Surface(Modifier.padding(16.dp).imePadding().fillMaxWidth(), RoundedCornerShape(24.dp)) {
-            Column(Modifier.animateContentSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Ocupa todo el alto y se apoya arriba: así, al cambiar de tipo, la ventana no se mueve y las opciones se quedan quietas.
+        Box(Modifier.fillMaxSize().imePadding().padding(16.dp), Alignment.TopCenter) { Surface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Tu conexión", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Protocolo.entries.forEach { p -> TipoDeConexion(p, s.protocolo == p) { cambiar(s.copy(protocolo = p)) } }
                 }
-                if (s.protocolo == Protocolo.WIREGUARD) {
+                AnimatedContent(
+                    s.protocolo == Protocolo.WIREGUARD, label = "datos",
+                    transitionSpec = { fadeIn(tween(220, 90)) togetherWith fadeOut(tween(90)) using SizeTransform { _, _ -> tween(260) } },
+                ) { wireguard -> Column(Modifier.animateContentSize(tween(260)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (wireguard) {
                     OutlinedButton({ runCatching { abrirArchivo.launch("*/*") } }, Modifier.fillMaxWidth()) { Text("Abrir archivo .conf") }
                     Campo("O pega aquí su contenido", s.wireguard, lineas = 4) { cambiar(s.copy(wireguard = it, vence = null)) }
                 } else {
@@ -329,6 +351,7 @@ internal fun EditarConexion(original: Servidor, alGuardar: (Servidor) -> Unit, a
                         }
                     }
                 }
+                } }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 BotonGrande("Guardar") {
                     error = s.problema()
@@ -336,7 +359,7 @@ internal fun EditarConexion(original: Servidor, alGuardar: (Servidor) -> Unit, a
                 }
                 TextButton(alCerrar, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cancelar") }
             }
-        }
+        } }
     }
 }
 
