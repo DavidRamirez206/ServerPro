@@ -9,8 +9,6 @@ import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,7 +16,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -74,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -90,6 +89,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -398,9 +398,15 @@ internal fun GraficaDeTrafico(trafico: Trafico?) {
     val escala by animateFloatAsState(tope, tween(500), label = "escala")
     // Cada segundo llega un punto: la línea se desliza durante ese segundo en vez de saltar.
     // Con remember(trafico) empieza en cero en el mismo cuadro en que llega el punto; si no, la línea parpadea.
-    val avance = remember(trafico) { Animatable(0f) }
+    val quieta = muestras.all { it.bajada == 0f && it.subida == 0f }
+    val avance = remember(trafico) { mutableFloatStateOf(if (quieta) 1f else 0f) }
     LaunchedEffect(avance) {
-        avance.animateTo(1f, tween(1000, easing = LinearEasing))
+        // Avanza unos 15 píxeles por segundo: 30 pasos se ven igual que 90 y gastan mucha menos batería.
+        val inicio = SystemClock.uptimeMillis()
+        while (avance.floatValue < 1f) {
+            delay(33)
+            avance.floatValue = ((SystemClock.uptimeMillis() - inicio) / 1000f).coerceAtMost(1f)
+        }
     }
     Tarjeta(Modifier) {
         Row {
@@ -411,25 +417,36 @@ internal fun GraficaDeTrafico(trafico: Trafico?) {
             if (trafico == null) "" else velocidad(tope), Modifier.padding(top = 12.dp),
             color = colores.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
         )
-        Canvas(Modifier.fillMaxWidth().padding(top = 2.dp).height(120.dp)) {
-            for (i in 0..2) drawLine(colores.outlineVariant, Offset(0f, size.height * i / 2), Offset(size.width, size.height * i / 2), 1.dp.toPx())
-            if (muestras.size < 2) return@Canvas
-            val paso = size.width / (Trafico.SEGUNDOS - 2)
-            val fin = size.width + paso * (1 - avance.value) // lo más reciente entra por la derecha
-            fun x(i: Int) = fin - paso * (muestras.lastIndex - i)
-            fun curva(valor: (Muestra) -> Float) = Path().apply {
-                fun y(i: Int) = size.height * (1 - (valor(muestras[i]) / escala).coerceAtMost(1f))
-                moveTo(x(0), y(0))
-                for (i in 1..muestras.lastIndex) (x(i - 1) + x(i)).let { m -> cubicTo(m / 2, y(i - 1), m / 2, y(i), x(i), y(i)) }
-            }
-            val trazo = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            val lineaBajada = curva(Muestra::bajada)
-            clipRect(top = -4.dp.toPx(), bottom = size.height + 4.dp.toPx()) {
-                drawPath(Path().apply { addPath(lineaBajada); lineTo(fin, size.height); lineTo(x(0), size.height); close() }, bajada, alpha = 0.12f)
-                drawPath(curva(Muestra::subida), subida, style = trazo)
-                drawPath(lineaBajada, bajada, style = trazo)
-            }
-        }
+        Spacer(
+            Modifier.fillMaxWidth().padding(top = 2.dp).height(120.dp).drawWithCache {
+                // Las curvas se calculan solo cuando cambian los datos o la escala; en cada cuadro solo se deslizan.
+                val paso = size.width / (Trafico.SEGUNDOS - 2)
+                fun x(i: Int) = size.width - paso * (muestras.lastIndex - i)
+                fun curva(valor: (Muestra) -> Float) = Path().apply {
+                    fun y(i: Int) = size.height * (1 - (valor(muestras[i]) / escala).coerceAtMost(1f))
+                    if (muestras.size < 2) return@apply
+                    moveTo(x(0), y(0))
+                    for (i in 1..muestras.lastIndex) (x(i - 1) + x(i)).let { m -> cubicTo(m / 2, y(i - 1), m / 2, y(i), x(i), y(i)) }
+                }
+                val lineaBajada = curva(Muestra::bajada)
+                val lineaSubida = curva(Muestra::subida)
+                val relleno = Path().apply {
+                    if (muestras.size < 2) return@apply
+                    addPath(lineaBajada); lineTo(size.width, size.height); lineTo(x(0), size.height); close()
+                }
+                val trazo = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                onDrawBehind {
+                    for (i in 0..2) drawLine(colores.outlineVariant, Offset(0f, size.height * i / 2), Offset(size.width, size.height * i / 2), 1.dp.toPx())
+                    clipRect(top = -4.dp.toPx(), bottom = size.height + 4.dp.toPx()) {
+                        translate(left = paso * (1 - avance.floatValue)) { // lo más reciente entra por la derecha
+                            drawPath(relleno, bajada, alpha = 0.12f)
+                            drawPath(lineaSubida, subida, style = trazo)
+                            drawPath(lineaBajada, bajada, style = trazo)
+                        }
+                    }
+                }
+            },
+        )
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             for (t in listOf("Hace 1 min", "Ahora")) Text(t, color = colores.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
         }

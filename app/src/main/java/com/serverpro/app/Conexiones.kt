@@ -14,9 +14,8 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -119,9 +119,11 @@ internal fun EstadoConexion(e: EstadoVpn, modifier: Modifier = Modifier, alReint
 @Composable
 private fun Latido() {
     val color = MaterialTheme.colorScheme.tertiary
-    val onda by rememberInfiniteTransition(label = "latido").animateFloat(0f, 1f, infiniteRepeatable(tween(1600)), label = "onda")
+    // Late al conectar y descansa: una animación sin fin gasta batería mientras la pantalla está abierta.
+    val onda = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { onda.animateTo(1f, repeatable(4, tween(1600))) }
     Canvas(Modifier.size(20.dp)) {
-        drawCircle(color, size.minDimension / 2 * (0.4f + 0.6f * onda), alpha = 0.5f * (1 - onda))
+        drawCircle(color, size.minDimension / 2 * (0.4f + 0.6f * onda.value), alpha = 0.5f * (1 - onda.value))
         drawCircle(color, size.minDimension / 4)
     }
 }
