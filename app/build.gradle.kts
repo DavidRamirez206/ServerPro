@@ -44,6 +44,7 @@ val valoresSitio: Map<String, String> =
         listOf(
             "SITE1_ALLOWED_DOMAINS", "SITE1_REJECT_COOKIES_SELECTOR",
             "SITE1_LIST_PATHS", "SITE1_DAYS_REGEX", "SITE1_TIMEZONE",
+            "SITE1_SSH_PORT", "SITE1_UDPGW_PORT",
         ).associateWith { opcional(it) }
 
 // Los errores del .env se detectan aquí y no cuando la app ya está instalada.
@@ -77,6 +78,10 @@ fun validarSitio(sitio: String) {
     }
 }
 validarSitio("SITE1")
+listOf("SITE1_SSH_PORT", "SITE1_UDPGW_PORT").forEach {
+    val puerto = valoresSitio.getValue(it)
+    if (puerto.isNotEmpty() && puerto.toIntOrNull() !in 1..65535) throw GradleException("$it debe ser un puerto (valor actual: $puerto)")
+}
 valoresSitio.getValue("SITE1_DAYS_REGEX").takeIf { it.isNotEmpty() }?.let {
     val grupos = runCatching { Pattern.compile(it).namedGroups().keys }.getOrDefault(emptySet())
     if (!grupos.containsAll(listOf("server", "days"))) {
@@ -93,6 +98,12 @@ android {
         minSdk = 26 // primera versión con grupos con nombre en java.util.regex
         targetSdk = 36
         // En GitHub salen de la etiqueta (v1.2.3) y del número de ejecución; ver .github/workflows/android.yml
+        ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        externalNativeBuild.ndkBuild {
+            targets += "hev-socks5-tunnel"
+            arguments += "APP_CFLAGS=-O3"
+        }
+
         versionCode = opcional("VERSION_CODE").toIntOrNull() ?: 1
         versionName = opcional("VERSION_NAME").ifEmpty { "1.0.0" }
 
@@ -115,10 +126,17 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
     }
+
+    ndkVersion = "28.2.13676358"
+    externalNativeBuild.ndkBuild.path = file("src/main/jni/hev-socks5-tunnel/Android.mk")
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("udpcustom"))
+    // El cliente de UDP Custom es un programa: Android tiene que extraerlo para poder ejecutarlo.
+    packaging.jniLibs.useLegacyPackaging = true
+    packaging.resources.excludes += listOf("META-INF/versions/**", "META-INF/*.kotlin_module", "org/bouncycastle/pqc/**")
 
     buildFeatures {
         compose = true
@@ -127,8 +145,20 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true // lo pide WireGuard
     }
 }
+
+val compilarUdpCustom = tasks.register<Exec>("compilarUdpCustom") {
+    val script = rootProject.file("scripts/compilar-udpcustom.sh")
+    val salida = layout.buildDirectory.dir("udpcustom")
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    inputs.files(script, rootProject.fileTree("udpcustom"))
+    outputs.dir(salida)
+    executable = script.path
+    argumentProviders.add(CommandLineArgumentProvider { listOf(ndk.get().asFile.path, salida.get().asFile.path) })
+}
+tasks.named("preBuild") { dependsOn(compilarUdpCustom) }
 
 kotlin {
     compilerOptions {
@@ -143,5 +173,9 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
+    implementation("com.wireguard.android:tunnel:1.0.20260102")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    implementation("com.hierynomus:sshj:0.50.0")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     testImplementation("junit:junit:4.13.2")
 }
