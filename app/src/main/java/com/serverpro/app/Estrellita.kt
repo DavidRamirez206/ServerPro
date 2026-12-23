@@ -104,6 +104,14 @@ private const val APOYO = 0.28f
 /** Dónde brillan las estrellitas en lo más alto; se turnan con cada salto. */
 private val BRILLOS = listOf(Offset(12f, 48f), Offset(90f, 58f), Offset(22f, 24f), Offset(84f, 26f))
 
+private const val SALTO_MS = 950
+
+/** Milisegundos hasta que Estrellita aterriza, si lleva [transcurrido] saltando; como mínimo hace los dos saltos. */
+fun faltaParaAterrizar(transcurrido: Long): Long {
+    val dos = 2L * SALTO_MS
+    return if (transcurrido <= dos) dos - transcurrido.coerceAtLeast(0) else (SALTO_MS - transcurrido % SALTO_MS) % SALTO_MS
+}
+
 private enum class Ojos { Abiertos, Cerrados, Felices }
 
 /**
@@ -114,7 +122,7 @@ private enum class Ojos { Abiertos, Cerrados, Felices }
 fun EstrellitaSaltando(modifier: Modifier = Modifier) {
     val ciclo = rememberInfiniteTransition(label = "estrellita")
     // Dos saltos por vuelta, ladeándose a un lado y al otro.
-    val tiempo by ciclo.animateFloat(0f, 2f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "saltos")
+    val tiempo by ciclo.animateFloat(0f, 2f, infiniteRepeatable(tween(2 * SALTO_MS, easing = LinearEasing)), label = "saltos")
     val parpadeo by ciclo.animateFloat(0f, 1f, infiniteRepeatable(tween(3100, easing = LinearEasing)), label = "parpadeo")
     val sombra = MaterialTheme.colorScheme.outlineVariant
 

@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -212,16 +213,21 @@ class Modelo(app: Application, private val estado: SavedStateHandle) : AndroidVi
 
     private val lineasVistas = HashSet<String>()
 
-    /** Pasa al resultado si el texto de la página ya tiene los datos de la conexión. */
-    fun usarResultado(texto: String) {
-        if (pantalla !is Pantalla.Verificacion) return
+    private var resultado: Job? = null
+
+    /** Pasa al resultado si el texto de la página ya tiene los datos; [espera] es lo que falta de la animación. */
+    fun usarResultado(texto: String, espera: Long = 0) {
+        if (pantalla !is Pantalla.Verificacion || resultado?.isActive == true) return
         // Para ajustar la regex con el teléfono conectado: adb logcat -s ServerPro
         if (BuildConfig.DEBUG) {
             texto.lines().filter { it.isNotBlank() && lineasVistas.add(it) }.forEach { Log.d("ServerPro", it) }
         }
         val conexion = sitio.formateador.formatear(texto) ?: return
-        guardarConexion(conexion)
-        pantalla = Pantalla.Resultado(conexion)
+        guardarConexion(conexion) // antes de la espera, para no perderla
+        resultado = viewModelScope.launch {
+            delay(espera)
+            pantalla = Pantalla.Resultado(conexion)
+        }
     }
 
     private fun guardarConexion(c: Conexion?) {

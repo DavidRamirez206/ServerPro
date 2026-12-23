@@ -5,7 +5,9 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -72,6 +74,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -110,6 +113,7 @@ import com.serverpro.app.vpn.Trafico
 import com.serverpro.app.vpn.Vpn
 import com.serverpro.app.vpn.conCadena
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Pantalla de inicio, con el menú lateral y dos secciones: la conexión y sus registros. */
@@ -157,9 +161,9 @@ internal fun Principal(
                         val trafico by Vpn.trafico.collectAsState()
                         GraficaDeTrafico(if (estado is EstadoVpn.Conectada) trafico else null)
                         AnimatedContent(
-                            estado, contentKey = { it::class }, label = "estado",
+                            trasElSalto(estado), contentKey = { it::class }, label = "estado",
                             transitionSpec = {
-                                (fadeIn(tween(280, 80)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = 380f), 0.92f)) togetherWith fadeOut(tween(120))
+                                (fadeIn(tween(280, 80)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = 380f), 0.92f)) togetherWith fadeOut(tween(200)) using SizeTransform(clip = false)
                             },
                         ) { e ->
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -176,6 +180,22 @@ internal fun Principal(
             }
         }
     }
+}
+
+/** El estado que se muestra: al conectar muy rápido, espera a que Estrellita termine su salto. Cancelar no espera. */
+@Composable
+private fun trasElSalto(estado: EstadoVpn): EstadoVpn {
+    var visible by remember { mutableStateOf(estado) }
+    var inicio by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
+    LaunchedEffect(estado) {
+        if (estado is EstadoVpn.Conectando) {
+            if (visible !is EstadoVpn.Conectando) inicio = SystemClock.uptimeMillis()
+        } else if (visible is EstadoVpn.Conectando && estado != EstadoVpn.Desconectada) {
+            delay(faltaParaAterrizar(SystemClock.uptimeMillis() - inicio))
+        }
+        visible = estado
+    }
+    return visible
 }
 
 /** La conexión elegida, lista para conectar, o la invitación a crear una. */

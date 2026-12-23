@@ -47,4 +47,10 @@ class ServidorTest {
         assertEquals(100, Tasa.aprender(100, 40f))
         assertEquals(500, Tasa.aprender(400, 390f))
     }
+
+    @Test fun `la animacion termina cuando Estrellita aterriza`() {
+        assertEquals(1900, com.serverpro.app.faltaParaAterrizar(0))
+        assertEquals(1200, com.serverpro.app.faltaParaAterrizar(700))
+        for (t in listOf(1900L, 2000L, 2849L, 5000L)) assertEquals(0, (t + com.serverpro.app.faltaParaAterrizar(t)) % 950)
+    }
 }

@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -227,6 +228,7 @@ private fun Verificacion(modelo: Modelo, datos: Pantalla.Verificacion) {
     var noCreada by remember { mutableStateOf(false) }
 
     var creando by remember { mutableStateOf(false) }
+    var inicioSalto by remember { mutableLongStateOf(0L) }
 
     // Mientras se crea la cuenta no se puede salir por accidente: se perdería.
     BackHandler { if (!creando) modelo.volverAlInicio() }
@@ -235,7 +237,7 @@ private fun Verificacion(modelo: Modelo, datos: Pantalla.Verificacion) {
     LaunchedEffect(pagina, creando) {
         while (pagina != null) {
             delay(if (creando) 400 else 1000)
-            pagina?.leerTexto(modelo::usarResultado)
+            pagina?.leerTexto { modelo.usarResultado(it, if (creando) faltaParaAterrizar(SystemClock.uptimeMillis() - inicioSalto) else 0) }
         }
     }
     // Si el sitio no contesta o responde algo inesperado, se vuelve a mostrar la página.
@@ -273,7 +275,7 @@ private fun Verificacion(modelo: Modelo, datos: Pantalla.Verificacion) {
                             contexto, sitio, Bloqueador(sitio.dominio, bloqueados, sitio.permitidos), datos.credenciales,
                             alCargar = { progreso = it },
                             alFallar = { creando = false; if (!modelo.faltaInternet()) fallo = true },
-                            alEnviar = { creando = true; noCreada = false },
+                            alEnviar = { creando = true; inicioSalto = SystemClock.uptimeMillis(); noCreada = false },
                             alNoCrear = { creando = false; noCreada = true },
                             alPedirVerificacion = { creando = false },
                         ).also { pagina = it; it.abrir(datos.opcion.url) }
