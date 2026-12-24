@@ -182,6 +182,13 @@ func (c *Client) handleMessage(qc quic.Connection) {
 	}
 }
 
+// Preguntar envía un mensaje que el servidor descarta, pero cuya llegada confirma: sirve para saber si sigue ahí.
+func (c *Client) Preguntar() {
+	var b bytes.Buffer
+	_ = struc.Pack(&b, &udpMessage{SessionID: 1<<32 - 1, Host: "0.0.0.0", Port: 9, FragCount: 1})
+	go func() { _ = c.quicConn.SendMessage(b.Bytes()) }()
+}
+
 func (c *Client) openStreamWithReconnect() (quic.Connection, quic.Stream, error) {
 	c.reconnectMutex.Lock()
 	defer c.reconnectMutex.Unlock()

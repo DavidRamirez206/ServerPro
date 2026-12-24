@@ -27,10 +27,15 @@ class ServidorTest {
         assertNull(Servidor().conCadena("ejemplo.com"))
     }
 
-    @Test fun `elige puertos validos`() {
-        repeat(200) { assertTrue(elegirPuerto("1-65535")!! in 1024..65535) }
-        assertEquals(53, elegirPuerto("53"))
-        for (malo in listOf("", "0", "9-2", "1-70000", "1-2-3", "-")) assertNull(malo, elegirPuerto(malo))
+    @Test fun `cuenta por que se corto un puerto`() {
+        assertEquals("El puerto 53912 no respondió", describirCorte(53912, 0, 0))
+        assertEquals("El puerto 5269 se cortó tras 0,4 s y 23 paquetes", describirCorte(5269, 420, 23))
+    }
+
+    @Test fun `lee los puertos`() {
+        assertEquals(1..65535, rangoDePuertos("1-65535"))
+        assertEquals(53..53, rangoDePuertos("53"))
+        for (malo in listOf("", "0", "9-2", "1-70000", "1-2-3", "-")) assertNull(malo, rangoDePuertos(malo))
     }
 
     @Test fun `avisa lo que falta`() {
@@ -69,7 +74,7 @@ class ServidorTest {
         assertFalse(con(0.0).porVencer(ahora))
         assertTrue(con(0.0).vencido(ahora))
         assertFalse(Servidor().vencido(ahora) || Servidor().porVencer(ahora))
-        assertEquals(listOf("7 días", "1 día", "12 horas", "1 hora", "30 minutos", "1 minuto"), listOf(167.99, 24.0, 11.99, 1.0, 0.5, 0.001).map { cuantoFalta(con(it).vence!!, ahora) })
+        assertEquals(listOf("7 días", "1 día", "12 h 3 min", "12 h", "11 h 30 min", "1 h", "30 min", "1 min"), listOf(167.99, 24.0, 12.05, 12.0, 11.5, 1.0, 0.5, 0.001).map { cuantoFalta(con(it).vence!!, ahora) })
 
         val lista = listOf(con(50.0, "luis"), con(20.0), con(20.0).copy(protocolo = Protocolo.SSH), con(-1.0, "eva"), Servidor())
         assertEquals(ahora.plusSeconds(8 * 3600), proximoAviso(lista, emptySet(), ahora))

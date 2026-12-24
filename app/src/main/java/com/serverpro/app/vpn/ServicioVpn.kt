@@ -16,6 +16,7 @@ import android.util.Log
 import com.serverpro.app.BuildConfig
 import com.serverpro.app.MainActivity
 import com.serverpro.app.R
+import com.serverpro.app.Vencimientos
 import hev.htproxy.TProxyService
 import net.schmizz.sshj.userauth.UserAuthException
 import java.io.File
@@ -32,6 +33,7 @@ class ServicioVpn : VpnService() {
     @Volatile private var activo = false
     @Volatile private var enlace: Enlace? = null
     private var red: Network? = null
+    @Volatile private var cambioDeRed = false
 
     private val alCambiarRed = object : ConnectivityManager.NetworkCallback() {
         // Al pasar de wifi a datos la sesión anterior queda muerta: se cierra para reconectar enseguida.
@@ -40,6 +42,7 @@ class ServicioVpn : VpnService() {
             if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return
             if (red != null && red != nueva) {
                 Registro.anotar("Cambió la red")
+                cambioDeRed = true
                 hilo("cambio-red") { enlace?.close() }
             }
             red = nueva
@@ -62,6 +65,7 @@ class ServicioVpn : VpnService() {
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(alCambiarRed)
         hilo = Thread({ mantener(servidor) }, "vpn")
         hilo?.start()
+        hilo("vencimientos") { Vencimientos.revisar(this) }
         return START_STICKY
     }
 
@@ -80,11 +84,13 @@ class ServicioVpn : VpnService() {
             Vpn.mutable.value = EstadoVpn.Conectando(s, reintento = conectoAlgunaVez)
             mostrarNotificacion(s.titulo, if (conectoAlgunaVez) "Reconectando…" else "Conectando…")
             var declarada = 0
+            var conectadoDesde = 0L
+            cambioDeRed = false
             val e = when (s.protocolo) {
                 Protocolo.UDP -> {
                     val (wifi, tasa) = tasaDeEstaRed(almacen)
                     if (wifi) declarada = tasa.bajada
-                    EnlaceUdp(s, File(applicationInfo.nativeLibraryDir, "libudpcustom.so"), tasa)
+                    EnlaceUdp(s, File(applicationInfo.nativeLibraryDir, "libudpcustom.so"), tasa, almacen.puertoBueno) { if (it != almacen.puertoBueno) almacen.puertoBueno = it }
                 }
                 else -> EnlaceSsh(s, almacen.huella(s.lugar)) { almacen.ponerHuella(s.lugar, it) }
             }
@@ -93,6 +99,7 @@ class ServicioVpn : VpnService() {
                 usar(e.conectar(), e, s) {
                     if (!vigente()) return@usar
                     conectoAlgunaVez = true
+                    conectadoDesde = System.nanoTime()
                     intentos = 0
                     rechazos = 0
                     if (automatico && almacen.ultimoAutomatico != protocolo) almacen.ultimoAutomatico = protocolo
@@ -102,6 +109,8 @@ class ServicioVpn : VpnService() {
                     mostrarNotificacion(s.titulo, "Conectado")
                 }
                 if (vigente()) Registro.anotar("Se perdió la conexión")
+                // Conectar y caerse enseguida es otra forma de fallar: en automático toca probar el otro.
+                if (!cambioDeRed && System.nanoTime() - conectadoDesde < 60_000_000_000) intentos = 1
             } catch (_: ServidorCambiado) {
                 return fallar(original, "Este servidor ya no es el mismo de antes. Si no lo cambiaste tú, no te conectes.", true)
             } catch (x: Exception) {
@@ -145,7 +154,6 @@ class ServicioVpn : VpnService() {
 
     /** Lleva el tráfico hasta que se cae la conexión. */
     private fun usar(proxy: DatosProxy, enlace: Enlace, s: Servidor, alEstarLista: () -> Unit) {
-        // La interfaz se conserva entre reconexiones, para que nada salga sin cifrar mientras tanto.
         val tun = interfaz ?: crearInterfaz(s).also { interfaz = it }
         val config = File(noBackupFilesDir, "tunel.yml")
         config.writeText(
@@ -162,6 +170,14 @@ class ServicioVpn : VpnService() {
         )
         try {
             if (!puente.TProxyStartService(config.path, tun.fd)) throw IOException("No inició el puente con Android")
+
+            // --- OPTIMIZACIÓN CRÍTICA ---
+            // Forzamos una pequeña ventana de tiempo mínima para que el sistema operativo
+            // tenga garantizado que la interfaz está "up" y lista para enviar.
+            // Esto evita que el primer paquete UDP salga cuando el kernel aún está
+            // configurando las rutas internas de la VPN.
+            Thread.sleep(50)
+
             alEstarLista()
             enlace.esperarCaida()
         } finally {
@@ -196,6 +212,7 @@ class ServicioVpn : VpnService() {
     fun terminar() {
         detener()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        Vencimientos.quitarGrupoVacio(this)
         stopSelf()
     }
 
@@ -238,7 +255,7 @@ class ServicioVpn : VpnService() {
             this, 1, Intent(this, ServicioVpn::class.java).setAction(DESCONECTAR), PendingIntent.FLAG_IMMUTABLE,
         )
         val n = Notification.Builder(this, CANAL).setSmallIcon(R.drawable.ic_monocromo)
-            .setContentTitle(titulo).setContentText(texto).setContentIntent(abrirApp()).setOngoing(true)
+            .setContentTitle(titulo).setContentText(texto).setContentIntent(abrirApp()).setOngoing(true).setGroup(Vencimientos.GRUPO)
             .addAction(Notification.Action.Builder(null, "Desconectar", cortar).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
     }

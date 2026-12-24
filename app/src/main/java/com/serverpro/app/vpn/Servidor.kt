@@ -46,7 +46,7 @@ data class Servidor(
             if (runCatching { Config.parse(wireguard.byteInputStream()) }.isSuccess) null else "Esa configuración de WireGuard no es válida."
         host.isBlank() || host.any(Char::isWhitespace) -> "Escribe el host o la IP."
         protocolo != Protocolo.UDP && puerto !in 1..65535 -> "El puerto de SSH va de 1 a 65535."
-        protocolo != Protocolo.SSH && elegirPuerto(puertosUdp) == null -> "Escribe un puerto o un rango, por ejemplo 1-65535."
+        protocolo != Protocolo.SSH && rangoDePuertos(puertosUdp) == null -> "Escribe un puerto o un rango, por ejemplo 1-65535."
         usuario.isBlank() -> "Escribe el usuario."
         contrasena.isEmpty() && (protocolo != Protocolo.SSH || clavePrivada.isBlank()) -> "Escribe la contraseña."
         protocolo != Protocolo.UDP && puertoUdpgw !in 0..65535 -> "El puerto de badvpn-udpgw va de 0 a 65535."
@@ -132,6 +132,15 @@ class Almacen private constructor(contexto: Context) {
         get() = if (datos.optString("ultimoAutomatico") == Protocolo.SSH.name) Protocolo.SSH else Protocolo.UDP
         set(valor) {
             datos.put("ultimoAutomatico", valor.name)
+            escribir()
+        }
+
+    /** El último puerto de UDP Custom que aguantó: se prueba primero. */
+    @get:Synchronized @set:Synchronized
+    var puertoBueno: Int
+        get() = datos.optInt("puertoBueno")
+        set(valor) {
+            datos.put("puertoBueno", valor)
             escribir()
         }
 
