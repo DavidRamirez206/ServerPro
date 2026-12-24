@@ -7,6 +7,7 @@ import java.util.Locale
 class ServerProApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Cierres.vigilar(this)
         usarEspanol()
     }
 }

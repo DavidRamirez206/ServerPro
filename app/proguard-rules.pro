@@ -11,3 +11,6 @@
 -dontwarn javax.security.auth.login.**
 -dontwarn sun.security.**
 -dontwarn javax.naming.**
+
+# Para entender los errores que se guardan en Registros.
+-keepattributes SourceFile,LineNumberTable
