@@ -1,6 +1,8 @@
 package com.serverpro.app
 
-import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.Instant
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -144,16 +146,16 @@ internal fun Principal(
     var porBorrar by remember { mutableStateOf<Servidor?>(null) }
     val estado by Vpn.estado.collectAsState()
     var ahora by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            ahora = Instant.now()
-            alPasarElTiempo()
+    val ciclo = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(ciclo) {
+        // Solo con la app a la vista: en segundo plano no hay nada que refrescar.
+        ciclo.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                ahora = Instant.now()
+                alPasarElTiempo()
+                delay(30_000)
+            }
         }
-    }
-    LifecycleResumeEffect(Unit) {
-        ahora = Instant.now()
-        onPauseOrDispose {}
     }
     BackHandler(menu.isOpen) { alcance.launch { menu.close() } }
     editando?.let { EditarConexion(it, { s -> editando = null; alGuardar(s) }) { editando = null } }

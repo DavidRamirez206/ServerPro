@@ -71,7 +71,10 @@ fun recordarConectar(): (Servidor) -> Unit {
     val seguir = {
         pendiente?.let { s ->
             val permiso = VpnService.prepare(contexto)
-            if (permiso != null) pedirVpn.launch(permiso) else {
+            if (permiso != null) {
+                // Hay teléfonos sin la ventana de Android para este permiso.
+                runCatching { pedirVpn.launch(permiso) }.onFailure { Vpn.sinPermiso(s); pendiente = null }
+            } else {
                 Vpn.conectar(contexto, s)
                 pendiente = null
             }
@@ -104,7 +107,9 @@ internal fun EstadoConexion(
             }
             is EstadoVpn.Conectada -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Latido()
-                Titulos("Conectado", detalle(e.servidor), Modifier.weight(1f).padding(horizontal = 12.dp), MaterialTheme.colorScheme.tertiary)
+                // Si le queda poco, el tiempo sale abajo, en ámbar.
+                val vence = e.servidor.vence?.takeIf { !porVencer && it.isAfter(ahora) }?.let { "\nVence en ${cuantoFalta(it, ahora)}" }.orEmpty()
+                Titulos("Conectado", detalle(e.servidor) + vence, Modifier.weight(1f).padding(horizontal = 12.dp), MaterialTheme.colorScheme.tertiary)
                 FilledTonalButton(onClick = { Vpn.desconectar(contexto) }) { Text("Desconectar") }
             }.also { if (porVencer) AvisoPorVencer(e.servidor, ahora, alCrearCuenta) }
             is EstadoVpn.Fallo -> {
